@@ -25,6 +25,19 @@ public sealed class CommonsImageAttributionSourceTests
         ]}}
         """;
 
+    private const string CreditedFileWithNumericMetadata =
+        """
+        {"query":{"pages":[
+          {"title":"File:Aneto south.jpg",
+           "imageinfo":[{
+             "descriptionurl":"https://commons.wikimedia.org/wiki/File:Aneto_south.jpg",
+             "extmetadata":{
+               "CommonsMetadataExtension":{"value":1.2,"source":"extension"},
+               "Artist":{"value":"Ana Ruiz"},
+               "LicenseShortName":{"value":"CC BY-SA 4.0"}}}]}
+        ]}}
+        """;
+
     private const string FileWithoutImageInfo = """{"query":{"pages":[{"title":"File:Aneto south.jpg"}]}}""";
 
     [Fact]
@@ -46,6 +59,14 @@ public sealed class CommonsImageAttributionSourceTests
             LicenseUrl = "https://creativecommons.org/licenses/by-sa/4.0",
             CreditUrl = "https://commons.wikimedia.org/wiki/File:Aneto_south.jpg"
         });
+    }
+
+    [Fact]
+    public async Task GetAsync_WithMetadataThatIsNotText_StillReadsTheCredit()
+    {
+        PeakImageAttribution attribution = await SingleAsync(CreditedFileWithNumericMetadata);
+
+        attribution.Should().BeEquivalentTo(new { Author = "Ana Ruiz", License = "CC BY-SA 4.0" });
     }
 
     [Fact]

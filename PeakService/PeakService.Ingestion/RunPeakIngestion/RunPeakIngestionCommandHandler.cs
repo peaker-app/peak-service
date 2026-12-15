@@ -13,6 +13,7 @@ internal sealed class RunPeakIngestionCommandHandler(
     IPeakRepository peakRepository,
     IPeakIngestionRunRepository runRepository,
     IUnitOfWork unitOfWork,
+    IIngestionTracking tracking,
     IDateTimeProvider dateTimeProvider,
     ILogger<RunPeakIngestionCommandHandler> logger)
     : ICommandHandler<RunPeakIngestionCommand, PeakIngestionRunResponse>
@@ -103,6 +104,8 @@ internal sealed class RunPeakIngestionCommandHandler(
             {
                 await ProcessAsync(record, run, cancellationToken);
             }
+
+            tracking.ForgetPersisted();
         }
 
         return failures;

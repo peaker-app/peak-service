@@ -105,7 +105,10 @@ internal sealed class CommonsImageAttributionSource(
             Truncate(info.DescriptionUrl));
 
     private static string? Metadata(CommonsImageInfo info, string key) =>
-        info.ExtMetadata.TryGetValue(key, out CommonsMetadataValue? value) ? value.Value : null;
+        info.ExtMetadata.TryGetValue(key, out CommonsMetadataValue? value)
+        && value.Value.ValueKind == JsonValueKind.String
+            ? value.Value.GetString()
+            : null;
 
     private static string? Truncate(string? url) =>
         string.IsNullOrWhiteSpace(url) || url.Length > Peak.MaxImageUrlLength ? null : url;
