@@ -59,6 +59,19 @@ public sealed class IngestionOptions : IValidatableObject
     [Range(0, 1)]
     public double DuplicateNameSimilarity { get; init; } = 0.6;
 
+    public Uri? TerrainEndpoint { get; init; }
+
+    [Range(1, 1000)]
+    public int TerrainBatchSize { get; init; } = 100;
+
+    [Range(1, 3)]
+    public int QidSuffixDigits { get; init; } = 2;
+
+    [Range(1, 6)]
+    public int MaxQidSuffixDigits { get; init; } = 4;
+
+    public bool EstimatesTerrainAltitude => TerrainEndpoint is not null;
+
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
         if (!WikidataSparqlQuery.ValidLanguages(AlternativeNameLanguages).Any())
@@ -87,6 +100,13 @@ public sealed class IngestionOptions : IValidatableObject
             yield return new ValidationResult(
                 "MinElevationBandMeters must not exceed ElevationBandMeters.",
                 [nameof(MinElevationBandMeters)]);
+        }
+
+        if (MaxQidSuffixDigits < QidSuffixDigits)
+        {
+            yield return new ValidationResult(
+                "MaxQidSuffixDigits must not be lower than QidSuffixDigits.",
+                [nameof(MaxQidSuffixDigits)]);
         }
     }
 }

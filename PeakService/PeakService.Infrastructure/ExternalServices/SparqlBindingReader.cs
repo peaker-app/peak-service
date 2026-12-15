@@ -82,10 +82,10 @@ internal static class SparqlBindingReader
         && parsed.Scheme == Uri.UriSchemeHttps
         && allowedImageHosts.Contains(parsed.Host, StringComparer.OrdinalIgnoreCase);
 
-    private static int ReadAltitude(Dictionary<string, SparqlBinding> binding) =>
+    private static int? ReadAltitude(Dictionary<string, SparqlBinding> binding) =>
         double.TryParse(Read(binding, "elevation"), NumberStyles.Float, CultureInfo.InvariantCulture, out double meters)
             ? (int)Math.Round(meters)
-            : 0;
+            : null;
 
     private static bool TryReadPoint(
         Dictionary<string, SparqlBinding> binding,

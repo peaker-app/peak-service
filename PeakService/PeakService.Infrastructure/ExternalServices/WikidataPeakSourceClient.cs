@@ -8,7 +8,7 @@ namespace PeakService.Infrastructure.ExternalServices;
 internal sealed class WikidataPeakSourceClient(
     HttpClient httpClient,
     IOptions<IngestionOptions> options,
-    IImageAttributionSource attributionSource)
+    SourceRecordEnricher enricher)
     : IPeakSourceClient
 {
     private readonly SparqlEndpoint _endpoint = new(httpClient);
@@ -20,7 +20,7 @@ internal sealed class WikidataPeakSourceClient(
         SweepState state = new(options.Value, cursor);
 
         await foreach (PeakSourcePartition partition in
-            SweepAsync(ElevationBandPlan.Build(state.Settings, cursor), state, cancellationToken))
+            SweepAsync(CatalogSlicePlan.Build(state.Settings, cursor), state, cancellationToken))
         {
             yield return partition;
         }
@@ -30,7 +30,7 @@ internal sealed class WikidataPeakSourceClient(
             yield break;
         }
 
-        List<ElevationBand> retried = state.StartFinalPass();
+        List<ICatalogSlice> retried = state.StartFinalPass();
 
         await Task.Delay(state.Settings.DeferredRetryDelay, cancellationToken);
 
@@ -41,18 +41,18 @@ internal sealed class WikidataPeakSourceClient(
     }
 
     private async IAsyncEnumerable<PeakSourcePartition> SweepAsync(
-        IReadOnlyList<ElevationBand> bands,
+        IReadOnlyList<ICatalogSlice> slices,
         SweepState state,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        Stack<ElevationBand> pending = new(bands.Reverse());
+        Stack<ICatalogSlice> pending = new(slices.Reverse());
 
         while (pending.Count > 0)
         {
-            ElevationBand band = pending.Pop();
-            BandResult result = await LoadAsync(band, state, cancellationToken);
+            ICatalogSlice slice = pending.Pop();
+            SliceResult result = await LoadAsync(slice, state, cancellationToken);
 
-            if (result.IsFailed && Reschedule(band, result, state, pending))
+            if (result.IsFailed && Reschedule(slice, result, state, pending))
             {
                 continue;
             }
@@ -68,62 +68,48 @@ internal sealed class WikidataPeakSourceClient(
         }
     }
 
-    private async Task<BandResult> LoadAsync(
-        ElevationBand band,
+    private async Task<SliceResult> LoadAsync(
+        ICatalogSlice slice,
         SweepState state,
         CancellationToken cancellationToken)
     {
         SparqlOutcome outcome = await _endpoint.ExecuteAsync(
-            WikidataSparqlQuery.BuildCatalog(state.Settings, state.Cursor, band), cancellationToken);
+            WikidataSparqlQuery.BuildCatalog(state.Settings, state.Cursor, slice), cancellationToken);
 
         return outcome.IsFailed
-            ? new BandResult(
-                PeakSourcePartition.Failed($"Band {band} could not be loaded. {outcome.FailureReason}"),
+            ? new SliceResult(
+                PeakSourcePartition.Failed($"{slice} could not be loaded. {outcome.FailureReason}"),
                 outcome.IsRetriable)
             : await AcceptAsync(outcome, state, cancellationToken);
     }
 
     private static bool Reschedule(
-        ElevationBand band,
-        BandResult result,
+        ICatalogSlice slice,
+        SliceResult result,
         SweepState state,
-        Stack<ElevationBand> pending) =>
-        result.IsRetriable && (TrySplit(band, state.Settings, pending) || state.TryDefer(band));
+        Stack<ICatalogSlice> pending) =>
+        result.IsRetriable
+        && ((result.IsSplittable && TrySplit(slice, state.Settings, pending)) || state.TryDefer(slice));
 
-    private static bool TrySplit(ElevationBand band, IngestionOptions settings, Stack<ElevationBand> pending)
+    private static bool TrySplit(ICatalogSlice slice, IngestionOptions settings, Stack<ICatalogSlice> pending)
     {
-        if (band.IsUnbounded)
+        IReadOnlyList<ICatalogSlice> parts = slice.Split(settings);
+
+        for (int index = parts.Count - 1; index >= 0; index--)
         {
-            return PushAll(ElevationBandPlan.FullSweep(settings), pending);
+            pending.Push(parts[index]);
         }
 
-        if (!band.CanSplit(settings.MinElevationBandMeters))
-        {
-            return false;
-        }
-
-        (ElevationBand lower, ElevationBand upper) = band.Split();
-
-        return PushAll([lower, upper], pending);
+        return parts.Count > 0;
     }
 
-    private static bool PushAll(List<ElevationBand> bands, Stack<ElevationBand> pending)
-    {
-        for (int index = bands.Count - 1; index >= 0; index--)
-        {
-            pending.Push(bands[index]);
-        }
-
-        return true;
-    }
-
-    private async Task<BandResult> AcceptAsync(
+    private async Task<SliceResult> AcceptAsync(
         SparqlOutcome outcome,
         SweepState state,
         CancellationToken cancellationToken)
     {
         List<PeakSourceRecord> records = Deduplicate(outcome.Bindings, state);
-        BandResult result = await EnrichAsync(records, state.Settings, cancellationToken);
+        SliceResult result = await EnrichAsync(records, state.Settings, cancellationToken);
 
         if (!result.IsFailed)
         {
@@ -158,7 +144,7 @@ internal sealed class WikidataPeakSourceClient(
         return records;
     }
 
-    private async Task<BandResult> EnrichAsync(
+    private async Task<SliceResult> EnrichAsync(
         IReadOnlyList<PeakSourceRecord> records,
         IngestionOptions settings,
         CancellationToken cancellationToken)
@@ -172,7 +158,7 @@ internal sealed class WikidataPeakSourceClient(
 
             if (outcome.IsFailed)
             {
-                return new BandResult(
+                return new SliceResult(
                     PeakSourcePartition.Failed(
                         $"Names for {batch.Length} peaks could not be loaded. {outcome.FailureReason}"),
                     outcome.IsRetriable);
@@ -182,35 +168,10 @@ internal sealed class WikidataPeakSourceClient(
         }
 
         List<PeakSourceRecord> named = [.. records.Select(record => Attach(record, names, settings.Language))];
+        PeakSourcePartition enriched = await enricher.EnrichAsync(named, cancellationToken);
 
-        return new BandResult(
-            PeakSourcePartition.Loaded(await CreditAsync(named, cancellationToken)),
-            IsRetriable: false);
+        return new SliceResult(enriched, IsRetriable: enriched.IsFailed, IsSplittable: false);
     }
-
-    private async Task<IReadOnlyList<PeakSourceRecord>> CreditAsync(
-        List<PeakSourceRecord> records,
-        CancellationToken cancellationToken)
-    {
-        string[] imageUrls = [.. records.Select(record => record.ImageUrl).OfType<string>().Distinct(StringComparer.Ordinal)];
-
-        if (imageUrls.Length == 0)
-        {
-            return records;
-        }
-
-        IReadOnlyDictionary<string, PeakImageAttribution> attributions =
-            await attributionSource.GetAsync(imageUrls, cancellationToken);
-
-        return [.. records.Select(record => WithAttribution(record, attributions))];
-    }
-
-    private static PeakSourceRecord WithAttribution(
-        PeakSourceRecord record,
-        IReadOnlyDictionary<string, PeakImageAttribution> attributions) =>
-        record.ImageUrl is { } url && attributions.TryGetValue(url, out PeakImageAttribution? attribution)
-            ? record with { Attribution = attribution }
-            : record;
 
     private static void Collect(
         IReadOnlyList<Dictionary<string, SparqlBinding>> bindings,
@@ -274,7 +235,7 @@ internal sealed class WikidataPeakSourceClient(
             .DistinctBy(draft => (draft.LanguageCode, draft.Name))
     ];
 
-    private sealed record BandResult(PeakSourcePartition Partition, bool IsRetriable)
+    private sealed record SliceResult(PeakSourcePartition Partition, bool IsRetriable, bool IsSplittable = true)
     {
         public bool IsFailed => Partition.IsFailed;
     }

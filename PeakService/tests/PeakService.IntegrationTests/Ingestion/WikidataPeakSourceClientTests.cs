@@ -14,6 +14,8 @@ public sealed class WikidataPeakSourceClientTests
 {
     private const string UserAgent = "PeakerIngestionTests/1.0";
 
+    private readonly FakeTerrainElevationSource _terrain = new();
+
     private const string OnePeak =
         """
         {"results":{"bindings":[
@@ -131,6 +133,18 @@ public sealed class WikidataPeakSourceClientTests
     private const string NoNames = """{"results":{"bindings":[]}}""";
 
     private const string NoPeaks = """{"results":{"bindings":[]}}""";
+
+    private const string PeakWithoutElevation =
+        """
+        {"results":{"bindings":[
+          {"item":{"value":"http://www.wikidata.org/entity/Q4115190"},
+           "itemLabel":{"value":"Tuca de Mulleres"},
+           "coord":{"value":"Point(0.7262 42.6203)"},
+           "modified":{"value":"2026-07-01T10:00:00Z"}}
+        ]}}
+        """;
+
+    private const int ElevationBands = 3;
 
     private const string TruncatedStream =
         "{\"results\":{\"bindings\":[\n" +
@@ -507,6 +521,129 @@ public sealed class WikidataPeakSourceClientTests
         handler.ReceivedUserAgents.Should().AllBe(UserAgent);
     }
 
+    [Fact]
+    public async Task StreamAsync_WithTerrain_AlsoSweepsThePeaksWithoutElevationBySuffix()
+    {
+        StubHttpMessageHandler handler = new();
+
+        await PartitionsAsync(handler, TerrainSettings());
+
+        handler.ReceivedQueries.Should().HaveCount(ElevationBands + 10);
+        handler.ReceivedQueries[ElevationBands].Should().Contain("NOT+EXISTS").And.Contain("STRENDS").And.Contain("%220%22");
+    }
+
+    [Fact]
+    public async Task StreamAsync_WithoutTerrain_NeverAsksForPeaksWithoutElevation()
+    {
+        StubHttpMessageHandler handler = new();
+
+        await PartitionsAsync(handler, Settings());
+
+        handler.ReceivedQueries.Should().NotContain(query => query.Contains("NOT+EXISTS"));
+    }
+
+    [Fact]
+    public async Task StreamAsync_WithoutElevationValue_LeavesTheAltitudeUnknown()
+    {
+        StubHttpMessageHandler handler = StubHttpMessageHandler.WithBodies(PeakWithoutElevation, NoNames);
+
+        List<PeakSourceRecord> records = await RecordsAsync(handler, Settings());
+
+        records.Should().ContainSingle().Which.AltitudeMeters.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task StreamAsync_WithTerrain_EstimatesTheAltitudeOfPeaksWithoutElevation()
+    {
+        StubHttpMessageHandler handler = new(
+            StubbedResponse.Ok(NoPeaks),
+            StubbedResponse.Ok(NoPeaks),
+            StubbedResponse.Ok(NoPeaks),
+            StubbedResponse.Ok(PeakWithoutElevation),
+            StubbedResponse.Ok(NoNames));
+
+        List<PeakSourceRecord> records = await RecordsAsync(handler, TerrainSettings());
+
+        records.Should().ContainSingle().Which.Should().BeEquivalentTo(new
+        {
+            AltitudeMeters = FakeTerrainElevationSource.DefaultElevation,
+            AltitudeSource = AltitudeSource.Terrain
+        });
+        _terrain.ReceivedPoints.Should().ContainSingle().Which.Should().Be(new GeoPoint(42.6203, 0.7262));
+    }
+
+    [Fact]
+    public async Task StreamAsync_WithTerrain_DoesNotAskTheTerrainForDocumentedAltitudes()
+    {
+        StubHttpMessageHandler handler = new(StubbedResponse.Ok(NoPeaks), StubbedResponse.Ok(OnePeak));
+
+        await PartitionsAsync(handler, TerrainSettings());
+
+        _terrain.Calls.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task StreamAsync_WhenTheTerrainFailsTwice_ReportsTheSliceWithoutSplittingIt()
+    {
+        _terrain.Fails("terrain unavailable");
+        StubbedResponse[] firstPass =
+        [
+            .. Enumerable.Repeat(StubbedResponse.Ok(NoPeaks), ElevationBands),
+            StubbedResponse.Ok(PeakWithoutElevation),
+            StubbedResponse.Ok(NoNames),
+            .. Enumerable.Repeat(StubbedResponse.Ok(NoPeaks), 9)
+        ];
+        StubHttpMessageHandler handler = new(
+            [.. firstPass, StubbedResponse.Ok(PeakWithoutElevation), StubbedResponse.Ok(NoNames)]);
+
+        List<PeakSourcePartition> partitions = await PartitionsAsync(handler, TerrainSettings());
+
+        partitions.Should().ContainSingle(partition => partition.IsFailed)
+            .Which.FailureReason.Should().Contain("terrain unavailable");
+        handler.ReceivedQueries.Should().NotContain(query => query.Contains("%2200%22"));
+    }
+
+    [Fact]
+    public async Task StreamAsync_SplitsASuffixThatTimesOutIntoTenLongerOnesAndTheExactId()
+    {
+        StubHttpMessageHandler handler = new(
+            StubbedResponse.Ok(NoPeaks),
+            StubbedResponse.Ok(NoPeaks),
+            StubbedResponse.Ok(NoPeaks),
+            StubbedResponse.Status(HttpStatusCode.GatewayTimeout));
+
+        List<PeakSourcePartition> partitions = await PartitionsAsync(handler, TerrainSettings());
+
+        partitions.Should().NotContain(partition => partition.IsFailed);
+        handler.ReceivedQueries[ElevationBands + 1].Should().Contain("%2200%22");
+        handler.ReceivedQueries[ElevationBands + 11].Should().Contain("%22Q0%22");
+    }
+
+    [Fact]
+    public async Task StreamAsync_WithTerrainAndIncrementalCursor_AddsOneRequestForPeaksWithoutElevation()
+    {
+        StubHttpMessageHandler handler = new();
+        PeakSourceCursor cursor = PeakSourceCursor.Since(new DateTime(2026, 7, 1, 0, 0, 0, DateTimeKind.Utc));
+
+        await PartitionsAsync(handler, TerrainSettings(), cursor);
+
+        handler.ReceivedQueries.Should().HaveCount(2);
+        handler.ReceivedQueries[1].Should().Contain("NOT+EXISTS").And.NotContain("STRENDS");
+    }
+
+    private static IngestionOptions TerrainSettings() =>
+        new()
+        {
+            ElevationBandMeters = 9000,
+            DelayBetweenRequests = TimeSpan.Zero,
+            DeferredRetryDelay = TimeSpan.Zero,
+            UserAgent = UserAgent,
+            AlternativeNameLanguages = ["es", "en"],
+            TerrainEndpoint = new Uri("http://opentopodata:5000/v1/mapzen"),
+            QidSuffixDigits = 1,
+            MaxQidSuffixDigits = 2
+        };
+
     private static IngestionOptions Settings(
         double bandMeters = 9000,
         double minBandMeters = 15,
@@ -523,7 +660,7 @@ public sealed class WikidataPeakSourceClientTests
             AlternativeNameLanguages = languages ?? ["es", "en"]
         };
 
-    private static async Task<List<PeakSourceRecord>> RecordsAsync(
+    private async Task<List<PeakSourceRecord>> RecordsAsync(
         StubHttpMessageHandler handler,
         IngestionOptions? settings = null)
     {
@@ -532,7 +669,7 @@ public sealed class WikidataPeakSourceClientTests
         return [.. partitions.SelectMany(partition => partition.Records)];
     }
 
-    private static async Task<List<PeakSourcePartition>> PartitionsAsync(
+    private async Task<List<PeakSourcePartition>> PartitionsAsync(
         StubHttpMessageHandler handler,
         IngestionOptions settings,
         PeakSourceCursor? cursor = null)
@@ -542,7 +679,9 @@ public sealed class WikidataPeakSourceClientTests
         httpClient.DefaultRequestHeaders.Accept.Add(
             new MediaTypeWithQualityHeaderValue("application/sparql-results+json"));
 
-        WikidataPeakSourceClient client = new(httpClient, Options.Create(settings), new FakeImageAttributionSource());
+        IOptions<IngestionOptions> options = Options.Create(settings);
+        WikidataPeakSourceClient client = new(
+            httpClient, options, new SourceRecordEnricher(new FakeImageAttributionSource(), _terrain, options));
 
         List<PeakSourcePartition> partitions = [];
 

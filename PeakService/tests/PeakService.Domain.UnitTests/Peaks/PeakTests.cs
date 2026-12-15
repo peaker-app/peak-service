@@ -22,7 +22,7 @@ public sealed class PeakTests
         result.IsSuccess.Should().BeTrue();
         result.Value.Id.Should().NotBe(Guid.Empty);
         result.Value.Name.Should().Be(draft.Source.Name);
-        result.Value.AltitudeMeters.Should().Be(draft.Source.AltitudeMeters);
+        result.Value.Altitude.Should().Be(draft.Source.Altitude);
         result.Value.Coordinates.Should().Be(draft.Source.Coordinates);
     }
 

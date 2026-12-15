@@ -21,10 +21,9 @@ internal static partial class WikidataSparqlQuery
         """
         SELECT ?item ?itemLabel ?elevation ?coord ?countryCode ?adminLabel ?image ?modified WHERE {
           ?item wdt:P31/wdt:P279* wd:Q8502 ;
-                wdt:P2044 ?elevation ;
                 wdt:P625 ?coord ;
                 schema:dateModified ?modified .
-          {BAND_FILTER}
+          {SLICE_CLAUSE}
           {MODIFIED_FILTER}
           OPTIONAL { ?item wdt:P17 ?country . ?country wdt:P297 ?countryCode . }
           OPTIONAL { ?item wdt:P131 ?admin . }
@@ -44,9 +43,9 @@ internal static partial class WikidataSparqlQuery
         }
         """;
 
-    public static string BuildCatalog(IngestionOptions options, PeakSourceCursor cursor, ElevationBand band) =>
+    public static string BuildCatalog(IngestionOptions options, PeakSourceCursor cursor, ICatalogSlice slice) =>
         Compose(CatalogTemplate
-            .Replace("{BAND_FILTER}", band.FilterClause(), StringComparison.Ordinal)
+            .Replace("{SLICE_CLAUSE}", slice.SliceClause(), StringComparison.Ordinal)
             .Replace("{MODIFIED_FILTER}", BuildModifiedFilter(cursor.ModifiedSinceUtc), StringComparison.Ordinal)
             .Replace("{LANGUAGE}", options.Language, StringComparison.Ordinal));
 

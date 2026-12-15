@@ -38,6 +38,10 @@ public static class PeakErrors
         $"El autor no puede superar los {Peak.MaxImageAuthorLength} caracteres, la licencia los "
         + $"{Peak.MaxImageLicenseLength} y sus enlaces los {Peak.MaxImageUrlLength}.");
 
+    public static readonly Error AltitudeUnknown = Error.Validation(
+        "Peak.AltitudeUnknown",
+        "La altitud del pico es obligatoria: ni la fuente ni el modelo de terreno la aportan.");
+
     public static readonly Error LatitudeOutOfRange = Error.Validation(
         "Peak.LatitudeOutOfRange",
         "La latitud debe estar entre -90 y 90 grados.");

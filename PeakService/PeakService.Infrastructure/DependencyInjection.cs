@@ -64,6 +64,8 @@ public static class DependencyInjection
 
         services.AddScoped<IPeakDeduplicationStrategy, WikidataThenProximityDeduplicationStrategy>();
         services.AddImageAttributionSource();
+        services.AddTerrainElevationSource();
+        services.AddTransient<SourceRecordEnricher>();
         services.AddPeakSourceClient();
 
         return services;
@@ -80,6 +82,18 @@ public static class DependencyInjection
         client.BaseAddress = settings.CommonsApiEndpoint;
         client.Timeout = settings.RequestTimeout;
         client.DefaultRequestHeaders.UserAgent.ParseAdd(settings.UserAgent);
+    }
+
+    private static void AddTerrainElevationSource(this IServiceCollection services) =>
+        services.AddHttpClient<ITerrainElevationSource, OpenTopoDataTerrainElevationSource>(ConfigureTerrainClient)
+            .AddStandardResilienceHandler();
+
+    private static void ConfigureTerrainClient(IServiceProvider provider, HttpClient client)
+    {
+        IngestionOptions settings = provider.GetRequiredService<IOptions<IngestionOptions>>().Value;
+
+        client.BaseAddress = settings.TerrainEndpoint;
+        client.Timeout = settings.RequestTimeout;
     }
 
     private static void AddPeakSourceClient(this IServiceCollection services) =>

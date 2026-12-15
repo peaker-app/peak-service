@@ -24,6 +24,18 @@ public sealed class SparqlQuerySyntaxTests
         Parsing(query).Should().NotThrow();
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("37")]
+    [InlineData("Q37")]
+    public void BuildCatalog_ForEverySuffixShape_ProducesParseableSparql(string suffix)
+    {
+        string query = WikidataSparqlQuery.BuildCatalog(Options(), PeakSourceCursor.Full, new QidSuffixSlice(suffix));
+
+        Parsing(query).Should().NotThrow();
+        query.Should().Contain("FILTER NOT EXISTS { ?item wdt:P2044 [] }");
+    }
+
     [Fact]
     public void BuildCatalog_WithIncrementalCursor_ProducesParseableSparql()
     {
