@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace PeakService.Infrastructure.ExternalServices;
@@ -36,5 +37,5 @@ internal sealed record CommonsImageInfo
 internal sealed record CommonsMetadataValue
 {
     [JsonPropertyName("value")]
-    public string? Value { get; init; }
+    public JsonElement Value { get; init; }
 }

@@ -36,6 +36,7 @@ public static class DependencyInjection
         services.AddScoped<IPeakRepository, PeakRepository>();
         services.AddScoped<IMountainRangeRepository, MountainRangeRepository>();
         services.AddScoped<IPeakIngestionRunRepository, PeakIngestionRunRepository>();
+        services.AddScoped<IIngestionTracking, IngestionTracking>();
         services.AddScoped<IPeakCatalogReader, PeakCatalogReader>();
 
         return services;

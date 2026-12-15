@@ -9,6 +9,7 @@ using PeakService.Application.Abstractions;
 using PeakService.Application.Peaks.ListPeaks;
 using PeakService.Domain.PeakIngestionRuns;
 using PeakService.Domain.Peaks;
+using PeakService.Infrastructure.Persistence;
 using PeakService.Ingestion.RunPeakIngestion;
 using PeakService.IntegrationTests.TestData;
 using Xunit;
@@ -326,6 +327,25 @@ public sealed class PeakIngestionTests(PeakServiceApiFactory factory)
 
         return await factory.QueryAsync(context =>
             context.Set<OutboxMessage>().Where(message => message.ProcessedAtUtc != null).ToListAsync());
+    }
+
+    [Fact]
+    public async Task Ingestion_AcrossSeveralPartitions_KeepsOnlyTheRunTrackedAndPersistsItsOutcome()
+    {
+        await factory.ResetAsync();
+        factory.PeakSource.ReturnsPartitions(
+            PeakSourcePartition.Loaded([SourceRecords.Valid("Q192580", "Aneto", 3404, 42.6316, 0.6577)]),
+            PeakSourcePartition.Loaded([SourceRecords.Valid("Q513", "Everest", 8849, 27.9881, 86.9250)]));
+        await using AsyncServiceScope scope = factory.IngestionServices.CreateAsyncScope();
+
+        Result<PeakIngestionRunResponse> result = await scope.ServiceProvider.GetRequiredService<ISender>()
+            .Send(new RunPeakIngestionCommand(IngestionMode.Automatic));
+
+        scope.ServiceProvider.GetRequiredService<PeakDbContext>().ChangeTracker.Entries()
+            .Should().ContainSingle().Which.Entity.Should().BeOfType<PeakIngestionRun>();
+        PeakIngestionRun stored = await factory.QueryAsync(context =>
+            context.PeakIngestionRuns.SingleAsync(run => run.Id == result.Value.RunId));
+        (stored.Status, stored.PeaksCreated).Should().Be((IngestionStatus.Completed, 2));
     }
 
     private async Task<PeakIngestionRunResponse> RunAsync(IngestionMode mode = IngestionMode.Automatic)

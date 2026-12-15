@@ -21,6 +21,7 @@ public sealed class RunPeakIngestionCommandHandlerTests
     private readonly IPeakRepository _peakRepository = Substitute.For<IPeakRepository>();
     private readonly IPeakIngestionRunRepository _runRepository = Substitute.For<IPeakIngestionRunRepository>();
     private readonly IUnitOfWork _unitOfWork = Substitute.For<IUnitOfWork>();
+    private readonly IIngestionTracking _tracking = Substitute.For<IIngestionTracking>();
     private readonly IDateTimeProvider _dateTimeProvider = Substitute.For<IDateTimeProvider>();
     private readonly RunPeakIngestionCommandHandler _handler;
 
@@ -33,6 +34,7 @@ public sealed class RunPeakIngestionCommandHandlerTests
             _peakRepository,
             _runRepository,
             _unitOfWork,
+            _tracking,
             _dateTimeProvider,
             Substitute.For<ILogger<RunPeakIngestionCommandHandler>>());
     }
@@ -200,6 +202,29 @@ public sealed class RunPeakIngestionCommandHandlerTests
         Result<PeakIngestionRunResponse> result = await RunAsync();
 
         result.Value.Status.Should().Be(nameof(IngestionStatus.Completed));
+    }
+
+    [Fact]
+    public async Task Handle_AfterEachLoadedPartition_ForgetsThePeaksAlreadyPersisted()
+    {
+        GivenPartitions(
+            PeakSourcePartition.Loaded([PeakSourceRecords.Valid()]),
+            PeakSourcePartition.Loaded([PeakSourceRecords.Valid(wikidataId: "Q999")]));
+        GivenNoDuplicate();
+
+        await RunAsync();
+
+        _tracking.Received(2).ForgetPersisted();
+    }
+
+    [Fact]
+    public async Task Handle_WhenAPartitionFails_HasNothingToForgetForIt()
+    {
+        GivenPartitions(PeakSourcePartition.Failed("Band [0, 250) could not be loaded. HTTP 504"));
+
+        await RunAsync();
+
+        _tracking.DidNotReceive().ForgetPersisted();
     }
 
     [Fact]
