@@ -9,6 +9,7 @@ internal static class PeakMappings
         peak.Id,
         peak.Name,
         peak.AltitudeMeters,
+        peak.AltitudeSource.ToString(),
         peak.ProminenceMeters,
         peak.Coordinates.Latitude,
         peak.Coordinates.Longitude,

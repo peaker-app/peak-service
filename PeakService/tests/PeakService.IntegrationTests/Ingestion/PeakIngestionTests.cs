@@ -65,6 +65,48 @@ public sealed class PeakIngestionTests(PeakServiceApiFactory factory)
     }
 
     [Fact]
+    public async Task Ingestion_WithTerrainAltitude_StoresItAsEstimated()
+    {
+        await factory.ResetAsync();
+        factory.PeakSource.Returns(EstimatedMulleres(3010));
+
+        await RunAsync();
+
+        Peak peak = await factory.QueryAsync(context => context.Peaks.SingleAsync());
+        peak.Altitude.Should().Be(PeakAltitude.FromTerrain(3010));
+    }
+
+    [Fact]
+    public async Task Ingestion_WhenTheAltitudeCanNoLongerBeEstimated_KeepsTheStoredOne()
+    {
+        await factory.ResetAsync();
+        factory.PeakSource.Returns(EstimatedMulleres(3010));
+        await RunAsync();
+
+        factory.PeakSource.Returns(EstimatedMulleres(3010) with { AltitudeMeters = null });
+        PeakIngestionRunResponse second = await RunAsync(IngestionMode.Full);
+
+        (second.PeaksUnchanged, second.PeaksFailed).Should().Be((1, 0));
+        Peak peak = await factory.QueryAsync(context => context.Peaks.SingleAsync());
+        peak.Altitude.Should().Be(PeakAltitude.FromTerrain(3010));
+    }
+
+    [Fact]
+    public async Task Ingestion_WhenWikidataGainsTheAltitude_ReplacesTheEstimate()
+    {
+        await factory.ResetAsync();
+        factory.PeakSource.Returns(EstimatedMulleres(3010));
+        await RunAsync();
+
+        factory.PeakSource.Returns(SourceRecords.Valid("Q4115190", "Tuca de Mulleres", 3013, 42.6203, 0.7262));
+        PeakIngestionRunResponse second = await RunAsync(IngestionMode.Full);
+
+        second.PeaksUpdated.Should().Be(1);
+        Peak peak = await factory.QueryAsync(context => context.Peaks.SingleAsync());
+        peak.Altitude.Should().Be(PeakAltitude.FromWikidata(3013));
+    }
+
+    [Fact]
     public async Task Ingestion_WithNearbyPeakOfSimilarName_SkipsItAsDuplicate()
     {
         await factory.ResetAsync();
@@ -347,6 +389,10 @@ public sealed class PeakIngestionTests(PeakServiceApiFactory factory)
             context.PeakIngestionRuns.SingleAsync(run => run.Id == result.Value.RunId));
         (stored.Status, stored.PeaksCreated).Should().Be((IngestionStatus.Completed, 2));
     }
+
+    private static PeakSourceRecord EstimatedMulleres(int altitudeMeters) =>
+        SourceRecords.Valid("Q4115190", "Tuca de Mulleres", altitudeMeters, 42.6203, 0.7262)
+            with { AltitudeSource = AltitudeSource.Terrain };
 
     private async Task<PeakIngestionRunResponse> RunAsync(IngestionMode mode = IngestionMode.Automatic)
     {

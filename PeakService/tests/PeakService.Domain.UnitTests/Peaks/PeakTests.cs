@@ -22,7 +22,7 @@ public sealed class PeakTests
         result.IsSuccess.Should().BeTrue();
         result.Value.Id.Should().NotBe(Guid.Empty);
         result.Value.Name.Should().Be(draft.Source.Name);
-        result.Value.AltitudeMeters.Should().Be(draft.Source.AltitudeMeters);
+        result.Value.Altitude.Should().Be(draft.Source.Altitude);
         result.Value.Coordinates.Should().Be(draft.Source.Coordinates);
     }
 
@@ -50,6 +50,16 @@ public sealed class PeakTests
         result.Value.DomainEvents.Should().ContainSingle()
             .Which.Should().BeEquivalentTo(new PeakCreatedDomainEvent(
                 result.Value.Id, "Aneto", 3404, "ES"));
+    }
+
+    [Theory]
+    [InlineData("Q4115190")]
+    [InlineData("q4115190")]
+    public void Create_WhenTheOnlyNameIsTheWikidataId_ReturnsNameMissing(string name)
+    {
+        Result<Peak> result = Peak.Create(PeakDrafts.Valid(wikidataId: "Q4115190", name: name));
+
+        result.Error.Should().Be(PeakErrors.NameMissing);
     }
 
     [Fact]

@@ -4,6 +4,7 @@ internal sealed record PeakSearchRow(
     Guid Id,
     string Name,
     int AltitudeMeters,
+    string AltitudeSource,
     int? ProminenceMeters,
     double Latitude,
     double Longitude,

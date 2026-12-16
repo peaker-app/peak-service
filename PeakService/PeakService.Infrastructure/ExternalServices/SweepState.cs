@@ -5,13 +5,13 @@ namespace PeakService.Infrastructure.ExternalServices;
 internal sealed class SweepState(IngestionOptions settings, PeakSourceCursor cursor)
 {
     private readonly HashSet<string> _seen = [];
-    private readonly List<ElevationBand> _deferred = [];
+    private readonly List<ICatalogSlice> _deferred = [];
 
     public IngestionOptions Settings => settings;
 
     public PeakSourceCursor Cursor => cursor;
 
-    public IReadOnlyList<ElevationBand> Deferred => _deferred;
+    public IReadOnlyList<ICatalogSlice> Deferred => _deferred;
 
     public bool IsFinalPass { get; private set; }
 
@@ -24,24 +24,24 @@ internal sealed class SweepState(IngestionOptions settings, PeakSourceCursor cur
     public void Commit(IEnumerable<PeakSourceRecord> records) =>
         _seen.UnionWith(records.Select(record => record.WikidataId));
 
-    public bool TryDefer(ElevationBand band)
+    public bool TryDefer(ICatalogSlice slice)
     {
         if (IsFinalPass)
         {
             return false;
         }
 
-        _deferred.Add(band);
+        _deferred.Add(slice);
 
         return true;
     }
 
-    public List<ElevationBand> StartFinalPass()
+    public List<ICatalogSlice> StartFinalPass()
     {
-        List<ElevationBand> bands = [.. _deferred];
+        List<ICatalogSlice> slices = [.. _deferred];
         _deferred.Clear();
         IsFinalPass = true;
 
-        return bands;
+        return slices;
     }
 }

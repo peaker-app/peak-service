@@ -12,6 +12,7 @@ internal sealed class PeakConfiguration : EntityConfiguration<Peak>
     private const int CountryCodeLength = 2;
     private const string Wgs84GeographyPoint = "geography (Point,4326)";
     private const string PeakIdColumn = "peak_id";
+    private const int AltitudeSourceLength = 20;
 
     public override void Configure(EntityTypeBuilder<Peak> builder)
     {
@@ -34,6 +35,9 @@ internal sealed class PeakConfiguration : EntityConfiguration<Peak>
             .HasColumnName("name").HasMaxLength(Peak.MaxNameLength).IsRequired();
 
         builder.Property(peak => peak.AltitudeMeters).HasColumnName("altitude_m").IsRequired();
+        builder.Property(peak => peak.AltitudeSource)
+            .HasColumnName("altitude_source").HasMaxLength(AltitudeSourceLength).HasConversion<string>()
+            .IsRequired();
         builder.Property(peak => peak.ProminenceMeters).HasColumnName("prominence_m");
 
         builder.Property(peak => peak.Coordinates)

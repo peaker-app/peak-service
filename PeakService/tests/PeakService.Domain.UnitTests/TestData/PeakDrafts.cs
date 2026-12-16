@@ -45,7 +45,7 @@ internal static class PeakDrafts
         new(
             wikidataId,
             name,
-            altitudeMeters,
+            PeakAltitude.FromWikidata(altitudeMeters),
             prominenceMeters,
             Coordinates.Create(latitude, longitude).Value,
             countryCode,

@@ -20,10 +20,11 @@ public sealed class Peak : AggregateRoot
     {
     }
 
-    private Peak(Guid id, PeakDraft draft) : base(id)
+    private Peak(Guid id, PeakDraft draft, PeakAltitude altitude) : base(id)
     {
-        Apply(draft.Source);
+        Apply(draft.Source, altitude);
         RangeId = draft.RangeId;
+        AddAlternativeNames(draft.AlternativeNames);
     }
 
     public string WikidataId { get; private set; } = null!;
@@ -31,6 +32,10 @@ public sealed class Peak : AggregateRoot
     public string Name { get; private set; } = null!;
 
     public int AltitudeMeters { get; private set; }
+
+    public AltitudeSource AltitudeSource { get; private set; }
+
+    public PeakAltitude Altitude => new(AltitudeMeters, AltitudeSource);
 
     public int? ProminenceMeters { get; private set; }
 
@@ -61,18 +66,18 @@ public sealed class Peak : AggregateRoot
 
     public static Result<Peak> Create(PeakDraft draft)
     {
+        if (draft.Source.Altitude is not { } altitude)
+        {
+            return Result.Failure<Peak>(PeakErrors.AltitudeUnknown);
+        }
+
         Result validation = Validate(draft.Source);
         if (validation.IsFailure)
         {
             return Result.Failure<Peak>(validation.Error);
         }
 
-        Peak peak = new(Guid.CreateVersion7(), draft);
-        foreach (PeakNameDraft name in draft.AlternativeNames.Where(PeakName.IsAcceptable))
-        {
-            peak._alternativeNames.Add(PeakName.Create(name.LanguageCode, name.Name, name.IsOfficial));
-        }
-
+        Peak peak = new(Guid.CreateVersion7(), draft, altitude);
         peak.Raise(new PeakCreatedDomainEvent(peak.Id, peak.Name, peak.AltitudeMeters, peak.CountryCode));
 
         return peak;
@@ -98,7 +103,7 @@ public sealed class Peak : AggregateRoot
 
         bool renamed = !string.Equals(Name, source.Name, StringComparison.Ordinal);
 
-        Apply(source);
+        Apply(source, ResolveAltitude(source));
         Raise(new PeakUpdatedDomainEvent(Id, Name, AltitudeMeters, CountryCode));
 
         if (renamed)
@@ -107,6 +112,14 @@ public sealed class Peak : AggregateRoot
         }
 
         return PeakUpdateOutcome.Updated;
+    }
+
+    private void AddAlternativeNames(IReadOnlyList<PeakNameDraft> names)
+    {
+        foreach (PeakNameDraft name in names.Where(PeakName.IsAcceptable))
+        {
+            _alternativeNames.Add(PeakName.Create(name.LanguageCode, name.Name, name.IsOfficial));
+        }
     }
 
     private bool SyncAlternativeNames(IReadOnlyList<PeakNameDraft> candidates)
@@ -153,6 +166,11 @@ public sealed class Peak : AggregateRoot
             return Result.Failure(PeakErrors.NameInvalid);
         }
 
+        if (string.Equals(name, source.WikidataId, StringComparison.OrdinalIgnoreCase))
+        {
+            return Result.Failure(PeakErrors.NameMissing);
+        }
+
         string? region = PeakText.Normalize(source.Region);
 
         if (region is { Length: > MaxRegionLength })
@@ -190,7 +208,7 @@ public sealed class Peak : AggregateRoot
 
     private bool HasChanges(PeakSourceData source) =>
         !string.Equals(Name, PeakText.Normalize(source.Name), StringComparison.Ordinal)
-        || AltitudeMeters != source.AltitudeMeters
+        || Altitude != ResolveAltitude(source)
         || ProminenceMeters != source.ProminenceMeters
         || !Coordinates.Equals(source.Coordinates)
         || !string.Equals(CountryCode, source.CountryCode, StringComparison.Ordinal)
@@ -199,11 +217,15 @@ public sealed class Peak : AggregateRoot
         || !string.Equals(ImageUrl, source.ImageUrl, StringComparison.Ordinal)
         || Attribution != AttributionOf(source);
 
-    private void Apply(PeakSourceData source)
+    private PeakAltitude ResolveAltitude(PeakSourceData source) =>
+        source.Altitude?.Replacing(Altitude) ?? Altitude;
+
+    private void Apply(PeakSourceData source, PeakAltitude altitude)
     {
         WikidataId = source.WikidataId;
         Name = PeakText.Normalize(source.Name)!;
-        AltitudeMeters = source.AltitudeMeters;
+        AltitudeMeters = altitude.Meters;
+        AltitudeSource = altitude.Source;
         ProminenceMeters = source.ProminenceMeters;
         Coordinates = source.Coordinates;
         CountryCode = source.CountryCode;

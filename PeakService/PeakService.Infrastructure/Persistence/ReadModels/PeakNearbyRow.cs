@@ -4,6 +4,7 @@ internal sealed record PeakNearbyRow(
     Guid Id,
     string Name,
     int AltitudeMeters,
+    string AltitudeSource,
     double Latitude,
     double Longitude,
     string? CountryCode,

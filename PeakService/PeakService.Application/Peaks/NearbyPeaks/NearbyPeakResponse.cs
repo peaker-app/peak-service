@@ -4,6 +4,7 @@ public sealed record NearbyPeakResponse(
     Guid Id,
     string Name,
     int AltitudeMeters,
+    string AltitudeSource,
     double Latitude,
     double Longitude,
     string? CountryCode,

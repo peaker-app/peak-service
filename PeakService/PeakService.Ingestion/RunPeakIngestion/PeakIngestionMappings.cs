@@ -19,7 +19,7 @@ internal static class PeakIngestionMappings
         PeakSourceData source = new(
             record.WikidataId,
             record.Name,
-            record.AltitudeMeters,
+            record.Altitude(),
             record.ProminenceMeters,
             coordinates.Value,
             record.CountryCode,
@@ -32,6 +32,9 @@ internal static class PeakIngestionMappings
 
         return new IngestedPeak(source, record.AlternativeNames);
     }
+
+    private static PeakAltitude? Altitude(this PeakSourceRecord record) =>
+        record.AltitudeMeters is { } meters ? new PeakAltitude(meters, record.AltitudeSource) : null;
 
     public static PeakIngestionRunResponse ToResponse(this PeakIngestionRun run) => new(
         run.Id,
