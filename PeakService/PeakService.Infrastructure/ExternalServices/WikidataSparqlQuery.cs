@@ -21,15 +21,14 @@ internal static partial class WikidataSparqlQuery
         """
         SELECT ?item ?itemLabel ?elevation ?coord ?countryCode ?adminLabel ?image ?modified WHERE {
           ?item wdt:P31/wdt:P279* wd:Q8502 ;
-                wdt:P2044 ?elevation ;
                 wdt:P625 ?coord ;
                 schema:dateModified ?modified .
-          {BAND_FILTER}
+          {SLICE_CLAUSE}
           {MODIFIED_FILTER}
           OPTIONAL { ?item wdt:P17 ?country . ?country wdt:P297 ?countryCode . }
           OPTIONAL { ?item wdt:P131 ?admin . }
           OPTIONAL { ?item wdt:P18 ?image . }
-          SERVICE <http://wikiba.se/ontology#label> { bd:serviceParam wikibase:language "{LANGUAGE},en". }
+          SERVICE <http://wikiba.se/ontology#label> { bd:serviceParam wikibase:language "{LABEL_LANGUAGES}". }
         }
         """;
 
@@ -44,11 +43,11 @@ internal static partial class WikidataSparqlQuery
         }
         """;
 
-    public static string BuildCatalog(IngestionOptions options, PeakSourceCursor cursor, ElevationBand band) =>
+    public static string BuildCatalog(IngestionOptions options, PeakSourceCursor cursor, ICatalogSlice slice) =>
         Compose(CatalogTemplate
-            .Replace("{BAND_FILTER}", band.FilterClause(), StringComparison.Ordinal)
+            .Replace("{SLICE_CLAUSE}", slice.SliceClause(), StringComparison.Ordinal)
             .Replace("{MODIFIED_FILTER}", BuildModifiedFilter(cursor.ModifiedSinceUtc), StringComparison.Ordinal)
-            .Replace("{LANGUAGE}", options.Language, StringComparison.Ordinal));
+            .Replace("{LABEL_LANGUAGES}", BuildLabelLanguages(options), StringComparison.Ordinal));
 
     public static string BuildNames(IngestionOptions options, IEnumerable<string> wikidataIds) =>
         Compose(NamesTemplate
@@ -62,6 +61,9 @@ internal static partial class WikidataSparqlQuery
 
     private static string BuildItemList(IEnumerable<string> wikidataIds) =>
         string.Join(' ', wikidataIds.Where(WikidataIdentifier.IsIdentifier).Select(id => $"wd:{id}"));
+
+    private static string BuildLabelLanguages(IngestionOptions options) =>
+        string.Join(',', ValidLanguages([options.Language, "en", .. options.FallbackLabelLanguages]));
 
     private static string BuildLanguageList(IEnumerable<string> languages) =>
         string.Join(',', ValidLanguages(languages).Select(language => $"\"{language}\""));

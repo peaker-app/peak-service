@@ -9,7 +9,7 @@ internal static class PeakFactory
             new PeakSourceData(
                 "Q192580",
                 "Aneto",
-                3404,
+                PeakAltitude.FromWikidata(3404),
                 2812,
                 Coordinates.Create(42.6316, 0.6577).Value,
                 "ES",

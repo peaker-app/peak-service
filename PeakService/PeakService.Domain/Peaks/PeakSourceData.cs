@@ -3,7 +3,7 @@ namespace PeakService.Domain.Peaks;
 public sealed record PeakSourceData(
     string WikidataId,
     string Name,
-    int AltitudeMeters,
+    PeakAltitude? Altitude,
     int? ProminenceMeters,
     Coordinates Coordinates,
     string? CountryCode,

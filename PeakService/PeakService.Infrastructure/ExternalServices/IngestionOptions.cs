@@ -49,6 +49,9 @@ public sealed class IngestionOptions : IValidatableObject
         ["es", "en", "fr", "zh", "ar", "it", "de", "ca", "eu", "gl", "pt"];
 
     [Required]
+    public IReadOnlyList<string> FallbackLabelLanguages { get; init; } = ["mul", "ceb", "sv", "nl"];
+
+    [Required]
     [MinLength(1)]
     public IReadOnlyList<string> AllowedImageHosts { get; init; } =
         ["commons.wikimedia.org", "upload.wikimedia.org"];
@@ -58,6 +61,19 @@ public sealed class IngestionOptions : IValidatableObject
 
     [Range(0, 1)]
     public double DuplicateNameSimilarity { get; init; } = 0.6;
+
+    public Uri? TerrainEndpoint { get; init; }
+
+    [Range(1, 1000)]
+    public int TerrainBatchSize { get; init; } = 100;
+
+    [Range(1, 3)]
+    public int QidSuffixDigits { get; init; } = 2;
+
+    [Range(1, 6)]
+    public int MaxQidSuffixDigits { get; init; } = 4;
+
+    public bool EstimatesTerrainAltitude => TerrainEndpoint is not null;
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
@@ -87,6 +103,13 @@ public sealed class IngestionOptions : IValidatableObject
             yield return new ValidationResult(
                 "MinElevationBandMeters must not exceed ElevationBandMeters.",
                 [nameof(MinElevationBandMeters)]);
+        }
+
+        if (MaxQidSuffixDigits < QidSuffixDigits)
+        {
+            yield return new ValidationResult(
+                "MaxQidSuffixDigits must not be lower than QidSuffixDigits.",
+                [nameof(MaxQidSuffixDigits)]);
         }
     }
 }

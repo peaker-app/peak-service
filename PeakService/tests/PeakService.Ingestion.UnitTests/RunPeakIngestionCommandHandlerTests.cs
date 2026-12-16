@@ -127,6 +127,43 @@ public sealed class RunPeakIngestionCommandHandlerTests
     }
 
     [Fact]
+    public async Task Handle_WithNewPeakWithoutAltitude_CountsItAsFailed()
+    {
+        GivenSource(PeakSourceRecords.Valid() with { AltitudeMeters = null });
+        GivenNoDuplicate();
+
+        Result<PeakIngestionRunResponse> result = await RunAsync();
+
+        result.Value.PeaksFailed.Should().Be(1);
+        _peakRepository.DidNotReceive().Add(Arg.Any<Peak>());
+    }
+
+    [Fact]
+    public async Task Handle_WithTerrainAltitude_CreatesThePeakWithAnEstimatedAltitude()
+    {
+        GivenSource(PeakSourceRecords.Valid(altitudeMeters: 2310) with { AltitudeSource = AltitudeSource.Terrain });
+        GivenNoDuplicate();
+
+        await RunAsync();
+
+        _peakRepository.Received(1).Add(
+            Arg.Is<Peak>(peak => peak != null && peak.Altitude == PeakAltitude.FromTerrain(2310)));
+    }
+
+    [Fact]
+    public async Task Handle_WithKnownPeakAndNoAltitude_KeepsItsAltitude()
+    {
+        Peak existing = ExistingPeak();
+        GivenSource(PeakSourceRecords.Valid() with { AltitudeMeters = null });
+        GivenDuplicate(existing);
+
+        Result<PeakIngestionRunResponse> result = await RunAsync();
+
+        result.Value.PeaksUnchanged.Should().Be(1);
+        existing.AltitudeMeters.Should().Be(3404);
+    }
+
+    [Fact]
     public async Task Handle_WithInvalidRecord_KeepsIngestingTheRemainingOnes()
     {
         GivenSource(
@@ -306,7 +343,7 @@ public sealed class RunPeakIngestionCommandHandlerTests
             new PeakSourceData(
                 "Q192580",
                 "Aneto",
-                3404,
+                PeakAltitude.FromWikidata(3404),
                 2812,
                 Coordinates.Create(42.6316, 0.6577).Value,
                 "ES",

@@ -171,6 +171,12 @@ namespace PeakService.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("altitude_m");
 
+                    b.Property<string>("AltitudeSource")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("altitude_source");
+
                     b.Property<Point>("Coordinates")
                         .IsRequired()
                         .HasColumnType("geography (Point,4326)")
