@@ -51,7 +51,7 @@ internal sealed class SourceRecordEnricher(
     {
         for (int position = 0; position < batch.Length; position++)
         {
-            if (elevations.ElementAtOrDefault(position) is { } meters)
+            if (elevations.ElementAtOrDefault(position) is > 0 and { } meters)
             {
                 records[batch[position]] = records[batch[position]] with
                 {

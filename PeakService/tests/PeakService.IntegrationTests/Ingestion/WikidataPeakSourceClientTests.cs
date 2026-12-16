@@ -572,6 +572,24 @@ public sealed class WikidataPeakSourceClientTests
         _terrain.ReceivedPoints.Should().ContainSingle().Which.Should().Be(new GeoPoint(42.6203, 0.7262));
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-2150)]
+    public async Task StreamAsync_WithTerrainAtOrBelowSeaLevel_LeavesTheAltitudeUnknown(int elevation)
+    {
+        _terrain.Returns(elevation);
+        StubHttpMessageHandler handler = new(
+            StubbedResponse.Ok(NoPeaks),
+            StubbedResponse.Ok(NoPeaks),
+            StubbedResponse.Ok(NoPeaks),
+            StubbedResponse.Ok(PeakWithoutElevation),
+            StubbedResponse.Ok(NoNames));
+
+        List<PeakSourceRecord> records = await RecordsAsync(handler, TerrainSettings());
+
+        records.Should().ContainSingle().Which.AltitudeMeters.Should().BeNull();
+    }
+
     [Fact]
     public async Task StreamAsync_WithTerrain_DoesNotAskTheTerrainForDocumentedAltitudes()
     {
