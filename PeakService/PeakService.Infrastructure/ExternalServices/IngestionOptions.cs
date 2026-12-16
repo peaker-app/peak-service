@@ -49,6 +49,9 @@ public sealed class IngestionOptions : IValidatableObject
         ["es", "en", "fr", "zh", "ar", "it", "de", "ca", "eu", "gl", "pt"];
 
     [Required]
+    public IReadOnlyList<string> FallbackLabelLanguages { get; init; } = ["mul", "ceb", "sv", "nl"];
+
+    [Required]
     [MinLength(1)]
     public IReadOnlyList<string> AllowedImageHosts { get; init; } =
         ["commons.wikimedia.org", "upload.wikimedia.org"];

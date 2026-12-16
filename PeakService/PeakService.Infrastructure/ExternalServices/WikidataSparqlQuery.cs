@@ -28,7 +28,7 @@ internal static partial class WikidataSparqlQuery
           OPTIONAL { ?item wdt:P17 ?country . ?country wdt:P297 ?countryCode . }
           OPTIONAL { ?item wdt:P131 ?admin . }
           OPTIONAL { ?item wdt:P18 ?image . }
-          SERVICE <http://wikiba.se/ontology#label> { bd:serviceParam wikibase:language "{LANGUAGE},en". }
+          SERVICE <http://wikiba.se/ontology#label> { bd:serviceParam wikibase:language "{LABEL_LANGUAGES}". }
         }
         """;
 
@@ -47,7 +47,7 @@ internal static partial class WikidataSparqlQuery
         Compose(CatalogTemplate
             .Replace("{SLICE_CLAUSE}", slice.SliceClause(), StringComparison.Ordinal)
             .Replace("{MODIFIED_FILTER}", BuildModifiedFilter(cursor.ModifiedSinceUtc), StringComparison.Ordinal)
-            .Replace("{LANGUAGE}", options.Language, StringComparison.Ordinal));
+            .Replace("{LABEL_LANGUAGES}", BuildLabelLanguages(options), StringComparison.Ordinal));
 
     public static string BuildNames(IngestionOptions options, IEnumerable<string> wikidataIds) =>
         Compose(NamesTemplate
@@ -61,6 +61,9 @@ internal static partial class WikidataSparqlQuery
 
     private static string BuildItemList(IEnumerable<string> wikidataIds) =>
         string.Join(' ', wikidataIds.Where(WikidataIdentifier.IsIdentifier).Select(id => $"wd:{id}"));
+
+    private static string BuildLabelLanguages(IngestionOptions options) =>
+        string.Join(',', ValidLanguages([options.Language, "en", .. options.FallbackLabelLanguages]));
 
     private static string BuildLanguageList(IEnumerable<string> languages) =>
         string.Join(',', ValidLanguages(languages).Select(language => $"\"{language}\""));

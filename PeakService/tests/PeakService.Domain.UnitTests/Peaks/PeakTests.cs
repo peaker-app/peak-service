@@ -52,6 +52,16 @@ public sealed class PeakTests
                 result.Value.Id, "Aneto", 3404, "ES"));
     }
 
+    [Theory]
+    [InlineData("Q4115190")]
+    [InlineData("q4115190")]
+    public void Create_WhenTheOnlyNameIsTheWikidataId_ReturnsNameMissing(string name)
+    {
+        Result<Peak> result = Peak.Create(PeakDrafts.Valid(wikidataId: "Q4115190", name: name));
+
+        result.Error.Should().Be(PeakErrors.NameMissing);
+    }
+
     [Fact]
     public void Create_WithNegativeAltitude_Succeeds()
     {

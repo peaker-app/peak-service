@@ -52,7 +52,7 @@ public sealed class SparqlQuerySyntaxTests
     {
         string query = WikidataSparqlQuery.BuildCatalog(Options(), PeakSourceCursor.Full, ElevationBand.Unbounded);
 
-        query.Should().Contain("""wikibase:language "en,en".""");
+        query.Should().Contain("""wikibase:language "en,en,mul,ceb,sv,nl".""");
         query.Should().NotContain("""wikibase:language "en",en.""");
     }
 

@@ -166,6 +166,11 @@ public sealed class Peak : AggregateRoot
             return Result.Failure(PeakErrors.NameInvalid);
         }
 
+        if (string.Equals(name, source.WikidataId, StringComparison.OrdinalIgnoreCase))
+        {
+            return Result.Failure(PeakErrors.NameMissing);
+        }
+
         string? region = PeakText.Normalize(source.Region);
 
         if (region is { Length: > MaxRegionLength })

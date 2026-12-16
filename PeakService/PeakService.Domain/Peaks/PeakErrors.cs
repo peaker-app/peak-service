@@ -13,6 +13,10 @@ public static class PeakErrors
         $"El nombre del pico es obligatorio, no puede superar los {Peak.MaxNameLength} caracteres "
         + "y no puede contener caracteres de control.");
 
+    public static readonly Error NameMissing = Error.Validation(
+        "Peak.NameMissing",
+        "El pico no tiene un nombre legible: el único disponible es su identificador de Wikidata.");
+
     public static readonly Error RegionTooLong = Error.Validation(
         "Peak.RegionTooLong",
         $"La región no puede superar los {Peak.MaxRegionLength} caracteres.");
