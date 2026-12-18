@@ -15,6 +15,8 @@ internal sealed class StubHttpMessageHandler(params StubbedResponse[] responses)
 
     public List<string?> ReceivedUserAgents { get; } = [];
 
+    public List<long?> ReceivedContentLengths { get; } = [];
+
     public static StubHttpMessageHandler WithBodies(params string[] bodies) =>
         new([.. bodies.Select(StubbedResponse.Ok)]);
 
@@ -23,6 +25,7 @@ internal sealed class StubHttpMessageHandler(params StubbedResponse[] responses)
         CancellationToken cancellationToken)
     {
         ReceivedUserAgents.Add(request.Headers.UserAgent.ToString());
+        ReceivedContentLengths.Add(request.Content?.Headers.ContentLength);
         ReceivedUris.Add(request.RequestUri?.AbsoluteUri ?? string.Empty);
         ReceivedQueries.Add(request.Content is null
             ? string.Empty

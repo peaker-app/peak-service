@@ -39,6 +39,25 @@ public sealed class OpenTopoDataTerrainElevationSourceTests
     }
 
     [Fact]
+    public async Task GetAsync_SendsTheBodyWithItsLengthBecauseOpenTopoDataIgnoresChunkedBodies()
+    {
+        StubHttpMessageHandler handler = StubHttpMessageHandler.WithBodies(TwoResults);
+
+        await LookupAsync(handler);
+
+        handler.ReceivedContentLengths[0].Should().BePositive();
+    }
+
+    [Fact]
+    public async Task GetAsync_WhenTheRequestIsRejected_ReportsWhatOpenTopoDataSaid()
+    {
+        TerrainLookup lookup = await LookupAsync(new StubHttpMessageHandler(new StubbedResponse(
+            HttpStatusCode.BadRequest, """{"error":"No locations provided.","status":"INVALID_REQUEST"}""")));
+
+        lookup.FailureReason.Should().Contain("400").And.Contain("No locations provided.");
+    }
+
+    [Fact]
     public async Task GetAsync_WhenTheServerFails_ReportsTheFailure()
     {
         TerrainLookup lookup = await LookupAsync(
