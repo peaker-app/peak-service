@@ -12,6 +12,7 @@ internal sealed class WikidataPeakSourceClient(
     : IPeakSourceClient
 {
     private readonly SparqlEndpoint _endpoint = new(httpClient);
+    private readonly PeakNameResolver _names = new(new SparqlEndpoint(httpClient), options.Value);
 
     public async IAsyncEnumerable<PeakSourcePartition> StreamAsync(
         PeakSourceCursor cursor,
@@ -109,7 +110,7 @@ internal sealed class WikidataPeakSourceClient(
         CancellationToken cancellationToken)
     {
         List<PeakSourceRecord> records = Deduplicate(outcome.Bindings, state);
-        SliceResult result = await EnrichAsync(records, state.Settings, cancellationToken);
+        SliceResult result = await EnrichAsync(records, cancellationToken);
 
         if (!result.IsFailed)
         {
@@ -146,94 +147,19 @@ internal sealed class WikidataPeakSourceClient(
 
     private async Task<SliceResult> EnrichAsync(
         IReadOnlyList<PeakSourceRecord> records,
-        IngestionOptions settings,
         CancellationToken cancellationToken)
     {
-        Dictionary<string, List<PeakNameDraft>> names = [];
+        NameResolution resolution = await _names.ResolveAsync(records, cancellationToken);
 
-        foreach (string[] batch in records.Select(record => record.WikidataId).Chunk(settings.NameBatchSize))
+        if (resolution.IsFailed)
         {
-            SparqlOutcome outcome = await _endpoint.ExecuteAsync(
-                WikidataSparqlQuery.BuildNames(settings, batch), cancellationToken);
-
-            if (outcome.IsFailed)
-            {
-                return new SliceResult(
-                    PeakSourcePartition.Failed(
-                        $"Names for {batch.Length} peaks could not be loaded. {outcome.FailureReason}"),
-                    outcome.IsRetriable);
-            }
-
-            Collect(outcome.Bindings, names);
+            return new SliceResult(PeakSourcePartition.Failed(resolution.FailureReason!), resolution.IsRetriable);
         }
 
-        List<PeakSourceRecord> named = [.. records.Select(record => Attach(record, names, settings.Language))];
-        PeakSourcePartition enriched = await enricher.EnrichAsync(named, cancellationToken);
+        PeakSourcePartition enriched = await enricher.EnrichAsync(resolution.Records, cancellationToken);
 
         return new SliceResult(enriched, IsRetriable: enriched.IsFailed, IsSplittable: false);
     }
-
-    private static void Collect(
-        IReadOnlyList<Dictionary<string, SparqlBinding>> bindings,
-        Dictionary<string, List<PeakNameDraft>> names)
-    {
-        foreach (Dictionary<string, SparqlBinding> binding in bindings)
-        {
-            if (SparqlBindingReader.ToNameDraft(binding) is { } entry)
-            {
-                names.TryAdd(entry.WikidataId, []);
-                names[entry.WikidataId].Add(entry.Name);
-            }
-        }
-    }
-
-    private static PeakSourceRecord Attach(
-        PeakSourceRecord record,
-        Dictionary<string, List<PeakNameDraft>> names,
-        string language)
-    {
-        if (!names.TryGetValue(record.WikidataId, out List<PeakNameDraft>? drafts))
-        {
-            return record;
-        }
-
-        string canonicalName = ResolveCanonicalName(record.Name, drafts, language);
-
-        return record with
-        {
-            Name = canonicalName,
-            AlternativeNames = Alternatives(drafts, canonicalName)
-        };
-    }
-
-    private static string ResolveCanonicalName(string sourceName, List<PeakNameDraft> drafts, string language) =>
-        WikidataIdentifier.IsIdentifier(sourceName)
-            ? BestName(drafts, language) ?? sourceName
-            : sourceName;
-
-    private static string? BestName(List<PeakNameDraft> drafts, string language)
-    {
-        List<PeakNameDraft> candidates =
-            [.. drafts.Where(draft => !WikidataIdentifier.IsIdentifier(draft.Name))];
-
-        PeakNameDraft? best =
-            candidates.Find(draft => draft.IsOfficial && SpeaksLanguage(draft, language))
-            ?? candidates.Find(draft => SpeaksLanguage(draft, language))
-            ?? candidates.Find(draft => draft.IsOfficial)
-            ?? candidates.FirstOrDefault();
-
-        return best?.Name;
-    }
-
-    private static bool SpeaksLanguage(PeakNameDraft draft, string language) =>
-        string.Equals(draft.LanguageCode, language, StringComparison.OrdinalIgnoreCase);
-
-    private static IReadOnlyList<PeakNameDraft> Alternatives(List<PeakNameDraft> drafts, string canonicalName) =>
-    [
-        .. drafts
-            .Where(draft => !string.Equals(draft.Name, canonicalName, StringComparison.OrdinalIgnoreCase))
-            .DistinctBy(draft => (draft.LanguageCode, draft.Name))
-    ];
 
     private sealed record SliceResult(PeakSourcePartition Partition, bool IsRetriable, bool IsSplittable = true)
     {

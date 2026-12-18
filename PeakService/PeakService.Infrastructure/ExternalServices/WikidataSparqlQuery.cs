@@ -43,6 +43,14 @@ internal static partial class WikidataSparqlQuery
         }
         """;
 
+    private const string AnyLabelTemplate =
+        """
+        SELECT ?item ?name WHERE {
+          VALUES ?item { {ITEMS} }
+          ?item rdfs:label ?name .
+        }
+        """;
+
     public static string BuildCatalog(IngestionOptions options, PeakSourceCursor cursor, ICatalogSlice slice) =>
         Compose(CatalogTemplate
             .Replace("{SLICE_CLAUSE}", slice.SliceClause(), StringComparison.Ordinal)
@@ -53,6 +61,9 @@ internal static partial class WikidataSparqlQuery
         Compose(NamesTemplate
             .Replace("{ITEMS}", BuildItemList(wikidataIds), StringComparison.Ordinal)
             .Replace("{LANGUAGES}", BuildLanguageList(options.AlternativeNameLanguages), StringComparison.Ordinal));
+
+    public static string BuildAnyLabels(IEnumerable<string> wikidataIds) =>
+        Compose(AnyLabelTemplate.Replace("{ITEMS}", BuildItemList(wikidataIds), StringComparison.Ordinal));
 
     public static IEnumerable<string> ValidLanguages(IEnumerable<string> languages) =>
         languages.Where(language => LanguageTag().IsMatch(language));
