@@ -132,6 +132,16 @@ public sealed class WikidataPeakSourceClientTests
 
     private const string NoNames = """{"results":{"bindings":[]}}""";
 
+    private const string UnlabelledPeakForeignLabels =
+        """
+        {"results":{"bindings":[
+          {"item":{"value":"http://www.wikidata.org/entity/Q8538208"},
+           "name":{"value":"Hlinené","xml:lang":"sk"}},
+          {"item":{"value":"http://www.wikidata.org/entity/Q8538208"},
+           "name":{"value":"Glinne","xml:lang":"pl"}}
+        ]}}
+        """;
+
     private const string NoPeaks = """{"results":{"bindings":[]}}""";
 
     private const string PeakWithoutElevation =
@@ -235,6 +245,38 @@ public sealed class WikidataPeakSourceClientTests
             StubHttpMessageHandler.WithBodies(UnlabelledPeak, NoNames));
 
         records.Single().Name.Should().Be("Q8538208");
+    }
+
+    [Fact]
+    public async Task StreamAsync_WhenTheOnlyLabelsAreInOtherLanguages_NamesThePeakWithOneOfThem()
+    {
+        List<PeakSourceRecord> records = await RecordsAsync(
+            StubHttpMessageHandler.WithBodies(UnlabelledPeak, NoNames, UnlabelledPeakForeignLabels));
+
+        records.Single().Name.Should().Be("Glinne");
+    }
+
+    [Fact]
+    public async Task StreamAsync_WhenTheOnlyLabelsAreInOtherLanguages_AsksForThemWithoutALanguageFilter()
+    {
+        StubHttpMessageHandler handler =
+            StubHttpMessageHandler.WithBodies(UnlabelledPeak, NoNames, UnlabelledPeakForeignLabels);
+
+        await RecordsAsync(handler);
+
+        handler.ReceivedQueries[2].Should().Contain("rdfs%3Alabel").And.NotContain("LANG");
+    }
+
+    [Fact]
+    public async Task StreamAsync_WhenEveryPeakHasAName_DoesNotAskForLabelsInOtherLanguages()
+    {
+        StubHttpMessageHandler handler = StubHttpMessageHandler.WithBodies(Matterhorn, MatterhornNames);
+
+        await RecordsAsync(handler);
+
+        handler.ReceivedQueries
+            .Where(query => query.Contains("VALUES", StringComparison.Ordinal))
+            .Should().OnlyContain(query => query.Contains("LANG", StringComparison.Ordinal));
     }
 
     [Fact]
