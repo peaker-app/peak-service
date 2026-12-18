@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using PeakService.Application.Abstractions;
@@ -11,6 +12,8 @@ namespace PeakService.Infrastructure.ExternalServices;
 internal sealed class OpenTopoDataTerrainElevationSource(HttpClient httpClient) : ITerrainElevationSource
 {
     private const string SuccessStatus = "OK";
+    private const string JsonMediaType = "application/json";
+    private const int ErrorExcerptLength = 300;
 
     public async Task<TerrainLookup> GetAsync(IReadOnlyList<GeoPoint> points, CancellationToken cancellationToken)
     {
@@ -31,12 +34,14 @@ internal sealed class OpenTopoDataTerrainElevationSource(HttpClient httpClient) 
 
     private async Task<TerrainLookup> SendAsync(IReadOnlyList<GeoPoint> points, CancellationToken cancellationToken)
     {
-        using HttpResponseMessage response = await httpClient.PostAsJsonAsync(
-            (Uri?)null, new OpenTopoDataRequest(JoinLocations(points)), cancellationToken);
+        using StringContent body = new(
+            JsonSerializer.Serialize(new OpenTopoDataRequest(JoinLocations(points))), Encoding.UTF8, JsonMediaType);
+        using HttpResponseMessage response = await httpClient.PostAsync((Uri?)null, body, cancellationToken);
 
         if (!response.IsSuccessStatusCode)
         {
-            return TerrainLookup.Failed($"HTTP {(int)response.StatusCode}");
+            return TerrainLookup.Failed(
+                $"HTTP {(int)response.StatusCode}: {await ReadExcerptAsync(response, cancellationToken)}");
         }
 
         OpenTopoDataResponse? payload =
@@ -45,6 +50,13 @@ internal sealed class OpenTopoDataTerrainElevationSource(HttpClient httpClient) 
         return payload is { Status: SuccessStatus }
             ? TerrainLookup.Found([.. payload.Results.Select(result => Round(result.Elevation))])
             : TerrainLookup.Failed($"OpenTopoData answered {payload?.Status ?? "nothing"}: {payload?.Error}");
+    }
+
+    private static async Task<string> ReadExcerptAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        string text = await response.Content.ReadAsStringAsync(cancellationToken);
+
+        return text.Length <= ErrorExcerptLength ? text : text[..ErrorExcerptLength];
     }
 
     private static string JoinLocations(IReadOnlyList<GeoPoint> points) =>
