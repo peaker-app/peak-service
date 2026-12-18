@@ -67,6 +67,14 @@ public sealed class SparqlQuerySyntaxTests
     }
 
     [Fact]
+    public void BuildAnyLabels_ProducesParseableSparql()
+    {
+        string query = WikidataSparqlQuery.BuildAnyLabels(["Q123245921", "Q123245938"]);
+
+        Parsing(query).Should().NotThrow();
+    }
+
+    [Fact]
     public void BuildNames_ProducesParseableSparql()
     {
         string query = WikidataSparqlQuery.BuildNames(Options(), ["Q192580", "Q1291"]);
