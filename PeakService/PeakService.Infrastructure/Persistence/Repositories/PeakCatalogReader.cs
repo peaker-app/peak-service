@@ -7,6 +7,7 @@ using PeakService.Application.Peaks;
 using PeakService.Application.Peaks.ListPeaks;
 using PeakService.Application.Peaks.NearbyPeaks;
 using PeakService.Domain.Peaks;
+using PeakService.Infrastructure.Persistence.Configurations;
 using PeakService.Infrastructure.Persistence.ReadModels;
 
 namespace PeakService.Infrastructure.Persistence.Repositories;
@@ -33,11 +34,12 @@ internal sealed class PeakCatalogReader(PeakDbContext context) : IPeakCatalogRea
                OR EXISTS (SELECT 1 FROM peak_names pn
                           WHERE pn.peak_id = p.id
                             AND to_tsvector('simple', immutable_unaccent(pn.name)) @@ q.query))
+          AND (@ids IS NULL OR p.id = ANY(@ids))
           AND (@country IS NULL OR p.country_code = @country)
           AND (@region IS NULL OR p.region ILIKE @region)
           AND (@min_alt IS NULL OR p.altitude_m >= @min_alt)
           AND (@max_alt IS NULL OR p.altitude_m <= @max_alt)
-        ORDER BY ts_rank(p.search_vector, q.query) DESC, p.name ASC, p.id ASC
+        ORDER BY ts_rank(p.search_vector, q.query) DESC, p.name_sort_group ASC, p.name ASC, p.id ASC
         OFFSET @skip LIMIT @size
         """;
 
@@ -74,7 +76,8 @@ internal sealed class PeakCatalogReader(PeakDbContext context) : IPeakCatalogRea
 
         int total = await query.CountAsync(cancellationToken);
         List<Peak> peaks = await query
-            .OrderBy(peak => peak.Name)
+            .OrderBy(peak => EF.Property<short>(peak, PeakConfiguration.NameSortGroupProperty))
+            .ThenBy(peak => peak.Name)
             .ThenBy(peak => peak.Id)
             .Skip(page.Skip)
             .Take(page.Size)
@@ -115,6 +118,11 @@ internal sealed class PeakCatalogReader(PeakDbContext context) : IPeakCatalogRea
 
     private static IQueryable<Peak> ApplyFilter(IQueryable<Peak> query, PeakFilter filter)
     {
+        if (filter.Ids is { Count: > 0 } ids)
+        {
+            query = query.Where(peak => ids.Contains(peak.Id));
+        }
+
         if (!string.IsNullOrWhiteSpace(filter.CountryCode))
         {
             string country = filter.CountryCode.Trim().ToUpperInvariant();
@@ -144,6 +152,7 @@ internal sealed class PeakCatalogReader(PeakDbContext context) : IPeakCatalogRea
         new("region", NpgsqlDbType.Text) { Value = NullableToDb(filter.Region) },
         new("min_alt", NpgsqlDbType.Integer) { Value = NullableToDb(filter.MinAltitudeMeters) },
         new("max_alt", NpgsqlDbType.Integer) { Value = NullableToDb(filter.MaxAltitudeMeters) },
+        new("ids", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = IdsToDb(filter.Ids) },
         new("skip", NpgsqlDbType.Integer) { Value = page.Skip },
         new("size", NpgsqlDbType.Integer) { Value = page.Size }
     ];
@@ -159,6 +168,9 @@ internal sealed class PeakCatalogReader(PeakDbContext context) : IPeakCatalogRea
 
     private static object NormalizeCountry(string? country) =>
         string.IsNullOrWhiteSpace(country) ? DBNull.Value : country.Trim().ToUpperInvariant();
+
+    private static object IdsToDb(IReadOnlyCollection<Guid>? ids) =>
+        ids is { Count: > 0 } ? ids.ToArray() : DBNull.Value;
 
     private static object NullableToDb(int? value) => value.HasValue ? value.Value : DBNull.Value;
 

@@ -31,6 +31,26 @@ public sealed class PeaksEndpointsTests(PeakServiceApiFactory factory)
     }
 
     [Fact]
+    public async Task List_OrdersLatinInitialsFirstThenOtherInitialsThenUnnamedPeaks()
+    {
+        await factory.ResetAsync();
+        await factory.SeedAsync(
+            TestPeaks.Create("Q123", 42.10, 0.10),
+            TestPeaks.Create("1839 Metre Summit", 42.20, 0.20),
+            TestPeaks.Create("جبل الشيخ", 42.30, 0.30),
+            TestPeaks.Create("Zeta", 42.40, 0.40),
+            TestPeaks.Create("Čermák", 42.50, 0.50),
+            TestPeaks.Create("Dent", 42.60, 0.60),
+            TestPeaks.Create("Aneto", 42.70, 0.70));
+
+        HttpResponseMessage response = await factory.CreateClient().GetAsync("/api/peaks?page=1&size=10");
+
+        PagedResponse<PeakListItemResponse>? body = await response.ReadAsync<PagedResponse<PeakListItemResponse>>();
+        body!.Items.Select(item => item.Name).Should().Equal(
+            "Aneto", "Čermák", "Dent", "Zeta", "1839 Metre Summit", "جبل الشيخ", "Q123");
+    }
+
+    [Fact]
     public async Task List_WithSizeAboveMaximum_ReturnsBadRequest()
     {
         await factory.ResetAsync();
@@ -53,6 +73,29 @@ public sealed class PeaksEndpointsTests(PeakServiceApiFactory factory)
 
         PagedResponse<PeakListItemResponse>? body = await response.ReadAsync<PagedResponse<PeakListItemResponse>>();
         body!.Items.Should().ContainSingle(item => item.Name == "Aneto");
+    }
+
+    [Fact]
+    public async Task List_WithIds_ReturnsOnlyThosePeaks()
+    {
+        await factory.ResetAsync();
+        Peak aneto = TestPeaks.Create("Aneto", 42.63, 0.65, 3404);
+        Peak posets = TestPeaks.Create("Posets", 42.66, 0.42, 3375);
+        await factory.SeedAsync(aneto, posets, TestPeaks.Create("Monte Perdido", 42.68, 0.03, 3355));
+
+        HttpResponseMessage response = await factory.CreateClient()
+            .GetAsync($"/api/peaks?ids={aneto.Id}&ids={posets.Id}");
+
+        PagedResponse<PeakListItemResponse>? body = await response.ReadAsync<PagedResponse<PeakListItemResponse>>();
+        body!.Items.Select(item => item.Id).Should().BeEquivalentTo([aneto.Id, posets.Id]);
+    }
+
+    [Fact]
+    public async Task List_WithAMalformedId_ReturnsBadRequest()
+    {
+        HttpResponseMessage response = await factory.CreateClient().GetAsync("/api/peaks?ids=not-a-guid");
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
     [Fact]
