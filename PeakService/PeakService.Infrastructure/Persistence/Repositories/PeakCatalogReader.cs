@@ -34,6 +34,7 @@ internal sealed class PeakCatalogReader(PeakDbContext context) : IPeakCatalogRea
                OR EXISTS (SELECT 1 FROM peak_names pn
                           WHERE pn.peak_id = p.id
                             AND to_tsvector('simple', immutable_unaccent(pn.name)) @@ q.query))
+          AND (@ids IS NULL OR p.id = ANY(@ids))
           AND (@country IS NULL OR p.country_code = @country)
           AND (@region IS NULL OR p.region ILIKE @region)
           AND (@min_alt IS NULL OR p.altitude_m >= @min_alt)
@@ -117,6 +118,11 @@ internal sealed class PeakCatalogReader(PeakDbContext context) : IPeakCatalogRea
 
     private static IQueryable<Peak> ApplyFilter(IQueryable<Peak> query, PeakFilter filter)
     {
+        if (filter.Ids is { Count: > 0 } ids)
+        {
+            query = query.Where(peak => ids.Contains(peak.Id));
+        }
+
         if (!string.IsNullOrWhiteSpace(filter.CountryCode))
         {
             string country = filter.CountryCode.Trim().ToUpperInvariant();
@@ -146,6 +152,7 @@ internal sealed class PeakCatalogReader(PeakDbContext context) : IPeakCatalogRea
         new("region", NpgsqlDbType.Text) { Value = NullableToDb(filter.Region) },
         new("min_alt", NpgsqlDbType.Integer) { Value = NullableToDb(filter.MinAltitudeMeters) },
         new("max_alt", NpgsqlDbType.Integer) { Value = NullableToDb(filter.MaxAltitudeMeters) },
+        new("ids", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = IdsToDb(filter.Ids) },
         new("skip", NpgsqlDbType.Integer) { Value = page.Skip },
         new("size", NpgsqlDbType.Integer) { Value = page.Size }
     ];
@@ -161,6 +168,9 @@ internal sealed class PeakCatalogReader(PeakDbContext context) : IPeakCatalogRea
 
     private static object NormalizeCountry(string? country) =>
         string.IsNullOrWhiteSpace(country) ? DBNull.Value : country.Trim().ToUpperInvariant();
+
+    private static object IdsToDb(IReadOnlyCollection<Guid>? ids) =>
+        ids is { Count: > 0 } ? ids.ToArray() : DBNull.Value;
 
     private static object NullableToDb(int? value) => value.HasValue ? value.Value : DBNull.Value;
 

@@ -76,6 +76,29 @@ public sealed class PeaksEndpointsTests(PeakServiceApiFactory factory)
     }
 
     [Fact]
+    public async Task List_WithIds_ReturnsOnlyThosePeaks()
+    {
+        await factory.ResetAsync();
+        Peak aneto = TestPeaks.Create("Aneto", 42.63, 0.65, 3404);
+        Peak posets = TestPeaks.Create("Posets", 42.66, 0.42, 3375);
+        await factory.SeedAsync(aneto, posets, TestPeaks.Create("Monte Perdido", 42.68, 0.03, 3355));
+
+        HttpResponseMessage response = await factory.CreateClient()
+            .GetAsync($"/api/peaks?ids={aneto.Id}&ids={posets.Id}");
+
+        PagedResponse<PeakListItemResponse>? body = await response.ReadAsync<PagedResponse<PeakListItemResponse>>();
+        body!.Items.Select(item => item.Id).Should().BeEquivalentTo([aneto.Id, posets.Id]);
+    }
+
+    [Fact]
+    public async Task List_WithAMalformedId_ReturnsBadRequest()
+    {
+        HttpResponseMessage response = await factory.CreateClient().GetAsync("/api/peaks?ids=not-a-guid");
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
     public async Task GetById_ExistingPeak_ReturnsDetailWithRangeAndAlternativeNames()
     {
         await factory.ResetAsync();
