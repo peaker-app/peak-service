@@ -33,11 +33,11 @@ internal sealed class PeakCatalogReader(PeakDbContext context) : IPeakCatalogRea
                OR EXISTS (SELECT 1 FROM peak_names pn
                           WHERE pn.peak_id = p.id
                             AND to_tsvector('simple', immutable_unaccent(pn.name)) @@ q.query))
+          AND (@ids IS NULL OR p.id = ANY(@ids))
           AND (@country IS NULL OR p.country_code = @country)
           AND (@region IS NULL OR p.region ILIKE @region)
           AND (@min_alt IS NULL OR p.altitude_m >= @min_alt)
           AND (@max_alt IS NULL OR p.altitude_m <= @max_alt)
-          AND (@ids IS NULL OR p.id = ANY(@ids))
         ORDER BY ts_rank(p.search_vector, q.query) DESC, p.name ASC, p.id ASC
         OFFSET @skip LIMIT @size
         """;
