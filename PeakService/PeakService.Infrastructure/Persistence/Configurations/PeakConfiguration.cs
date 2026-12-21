@@ -9,6 +9,12 @@ namespace PeakService.Infrastructure.Persistence.Configurations;
 
 internal sealed class PeakConfiguration : EntityConfiguration<Peak>
 {
+    public const string NameSortGroupProperty = "name_sort_group";
+
+    private const string NameSortGroupSql =
+        "CASE WHEN name ~ '^Q[1-9][0-9]*$' THEN 2 " +
+        "WHEN immutable_unaccent(left(name, 1)) ~ '^[A-Za-z]' THEN 0 ELSE 1 END";
+
     private const int CountryCodeLength = 2;
     private const string Wgs84GeographyPoint = "geography (Point,4326)";
     private const string PeakIdColumn = "peak_id";
@@ -23,6 +29,7 @@ internal sealed class PeakConfiguration : EntityConfiguration<Peak>
         ConfigureColumns(builder);
         ConfigureIndexesAndRelations(builder);
         ConfigureSearchVector(builder);
+        ConfigureNameSortGroup(builder);
         ConfigureAlternativeNames(builder);
     }
 
@@ -90,6 +97,16 @@ internal sealed class PeakConfiguration : EntityConfiguration<Peak>
             .HasComputedColumnSql("to_tsvector('simple', immutable_unaccent(name))", stored: true);
 
         builder.HasIndex("search_vector").HasMethod("gin").HasDatabaseName("ix_peaks_search");
+    }
+
+    private static void ConfigureNameSortGroup(EntityTypeBuilder<Peak> builder)
+    {
+        builder.Property<short>(NameSortGroupProperty)
+            .HasColumnName(NameSortGroupProperty)
+            .HasComputedColumnSql(NameSortGroupSql, stored: true);
+
+        builder.HasIndex(NameSortGroupProperty, nameof(Peak.Name), nameof(Peak.Id))
+            .HasDatabaseName("ix_peaks_name_order");
     }
 
     private static void ConfigureAlternativeNames(EntityTypeBuilder<Peak> builder) =>

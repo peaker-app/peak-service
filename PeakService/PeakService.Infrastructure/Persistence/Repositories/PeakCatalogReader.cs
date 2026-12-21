@@ -7,6 +7,7 @@ using PeakService.Application.Peaks;
 using PeakService.Application.Peaks.ListPeaks;
 using PeakService.Application.Peaks.NearbyPeaks;
 using PeakService.Domain.Peaks;
+using PeakService.Infrastructure.Persistence.Configurations;
 using PeakService.Infrastructure.Persistence.ReadModels;
 
 namespace PeakService.Infrastructure.Persistence.Repositories;
@@ -37,7 +38,7 @@ internal sealed class PeakCatalogReader(PeakDbContext context) : IPeakCatalogRea
           AND (@region IS NULL OR p.region ILIKE @region)
           AND (@min_alt IS NULL OR p.altitude_m >= @min_alt)
           AND (@max_alt IS NULL OR p.altitude_m <= @max_alt)
-        ORDER BY ts_rank(p.search_vector, q.query) DESC, p.name ASC, p.id ASC
+        ORDER BY ts_rank(p.search_vector, q.query) DESC, p.name_sort_group ASC, p.name ASC, p.id ASC
         OFFSET @skip LIMIT @size
         """;
 
@@ -74,7 +75,8 @@ internal sealed class PeakCatalogReader(PeakDbContext context) : IPeakCatalogRea
 
         int total = await query.CountAsync(cancellationToken);
         List<Peak> peaks = await query
-            .OrderBy(peak => peak.Name)
+            .OrderBy(peak => EF.Property<short>(peak, PeakConfiguration.NameSortGroupProperty))
+            .ThenBy(peak => peak.Name)
             .ThenBy(peak => peak.Id)
             .Skip(page.Skip)
             .Take(page.Size)

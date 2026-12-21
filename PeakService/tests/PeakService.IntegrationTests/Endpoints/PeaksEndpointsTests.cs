@@ -31,6 +31,26 @@ public sealed class PeaksEndpointsTests(PeakServiceApiFactory factory)
     }
 
     [Fact]
+    public async Task List_OrdersLatinInitialsFirstThenOtherInitialsThenUnnamedPeaks()
+    {
+        await factory.ResetAsync();
+        await factory.SeedAsync(
+            TestPeaks.Create("Q123", 42.10, 0.10),
+            TestPeaks.Create("1839 Metre Summit", 42.20, 0.20),
+            TestPeaks.Create("جبل الشيخ", 42.30, 0.30),
+            TestPeaks.Create("Zeta", 42.40, 0.40),
+            TestPeaks.Create("Čermák", 42.50, 0.50),
+            TestPeaks.Create("Dent", 42.60, 0.60),
+            TestPeaks.Create("Aneto", 42.70, 0.70));
+
+        HttpResponseMessage response = await factory.CreateClient().GetAsync("/api/peaks?page=1&size=10");
+
+        PagedResponse<PeakListItemResponse>? body = await response.ReadAsync<PagedResponse<PeakListItemResponse>>();
+        body!.Items.Select(item => item.Name).Should().Equal(
+            "Aneto", "Čermák", "Dent", "Zeta", "1839 Metre Summit", "جبل الشيخ", "Q123");
+    }
+
+    [Fact]
     public async Task List_WithSizeAboveMaximum_ReturnsBadRequest()
     {
         await factory.ResetAsync();
