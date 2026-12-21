@@ -51,6 +51,19 @@ public sealed class ListPeaksQueryHandlerTests
     }
 
     [Fact]
+    public async Task Handle_WithMoreIdsThanTheLimit_ReturnsTooManyIdsWithoutQueryingReader()
+    {
+        Guid[] ids = [.. Enumerable.Range(0, PeakFilter.MaxIds + 1).Select(_ => Guid.CreateVersion7())];
+        PeakFilter filter = new(null, null, null, null, ids);
+
+        Result<PagedResult<PeakListItemResponse>> result = await _handler.Handle(
+            new ListPeaksQuery(filter, new PageRequest(1, 20)), CancellationToken.None);
+
+        result.Error.Code.Should().Be("Peak.TooManyIds");
+        await _reader.DidNotReceiveWithAnyArgs().ListAsync(default!, default!, default);
+    }
+
+    [Fact]
     public async Task Handle_WithInvertedAltitudeRange_ReturnsAltitudeRangeInvalid()
     {
         PeakFilter filter = new(null, null, MinAltitudeMeters: 3000, MaxAltitudeMeters: 1000);

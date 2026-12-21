@@ -62,6 +62,10 @@ public static class PeakErrors
         "Peak.AltitudeRangeInvalid",
         "La altitud mínima no puede ser mayor que la altitud máxima.");
 
+    public static Error TooManyIds(int maximum) => Error.Validation(
+        "Peak.TooManyIds",
+        $"No se pueden pedir más de {maximum} picos por identificador a la vez.");
+
     public static readonly Error CountryCodeInvalid = Error.Validation(
         "Peak.CountryCodeInvalid",
         "El código de país debe ser un código ISO 3166-1 alpha-2 de dos letras.");
