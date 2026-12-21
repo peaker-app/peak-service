@@ -251,6 +251,12 @@ namespace PeakService.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("wikidata_id");
 
+                    b.Property<short>("name_sort_group")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("smallint")
+                        .HasColumnName("name_sort_group")
+                        .HasComputedColumnSql("CASE WHEN name ~ '^Q[1-9][0-9]*$' THEN 2 WHEN immutable_unaccent(left(name, 1)) ~ '^[A-Za-z]' THEN 0 ELSE 1 END", true);
+
                     b.Property<NpgsqlTsVector>("search_vector")
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("tsvector")
@@ -281,6 +287,9 @@ namespace PeakService.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_peaks_search");
 
                     NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("search_vector"), "gin");
+
+                    b.HasIndex("name_sort_group", "Name", "Id")
+                        .HasDatabaseName("ix_peaks_name_order");
 
                     b.ToTable("peaks", (string)null);
                 });
