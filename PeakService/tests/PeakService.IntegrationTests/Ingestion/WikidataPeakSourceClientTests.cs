@@ -654,6 +654,40 @@ public sealed class WikidataPeakSourceClientTests
         records.Should().ContainSingle().Which.AltitudeMeters.Should().BeNull();
     }
 
+    [Theory]
+    [InlineData(8850)]
+    [InlineData(30067)]
+    public async Task StreamAsync_WithAnImplausibleTerrainEstimate_LeavesTheAltitudeUnknown(int elevation)
+    {
+        _terrain.Returns(elevation);
+        StubHttpMessageHandler handler = new(
+            StubbedResponse.Ok(NoPeaks),
+            StubbedResponse.Ok(NoPeaks),
+            StubbedResponse.Ok(NoPeaks),
+            StubbedResponse.Ok(PeakWithoutElevation),
+            StubbedResponse.Ok(NoNames));
+
+        List<PeakSourceRecord> records = await RecordsAsync(handler, TerrainSettings());
+
+        records.Should().ContainSingle().Which.AltitudeMeters.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task StreamAsync_WithTerrainAtTheHeightOfEverest_KeepsTheEstimate()
+    {
+        _terrain.Returns(PeakAltitude.MaxPlausibleMeters);
+        StubHttpMessageHandler handler = new(
+            StubbedResponse.Ok(NoPeaks),
+            StubbedResponse.Ok(NoPeaks),
+            StubbedResponse.Ok(NoPeaks),
+            StubbedResponse.Ok(PeakWithoutElevation),
+            StubbedResponse.Ok(NoNames));
+
+        List<PeakSourceRecord> records = await RecordsAsync(handler, TerrainSettings());
+
+        records.Should().ContainSingle().Which.AltitudeMeters.Should().Be(PeakAltitude.MaxPlausibleMeters);
+    }
+
     [Fact]
     public async Task StreamAsync_WithTerrain_DoesNotAskTheTerrainForDocumentedAltitudes()
     {
