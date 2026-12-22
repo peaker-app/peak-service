@@ -66,6 +66,10 @@ public static class PeakErrors
         "Peak.TooManyIds",
         $"No se pueden pedir más de {maximum} picos por identificador a la vez.");
 
+    public static readonly Error SortInvalid = Error.Validation(
+        "Peak.SortInvalid",
+        "El orden debe ser altitude-desc, altitude-asc, name-desc o prominence-desc.");
+
     public static readonly Error CountryCodeInvalid = Error.Validation(
         "Peak.CountryCodeInvalid",
         "El código de país debe ser un código ISO 3166-1 alpha-2 de dos letras.");
