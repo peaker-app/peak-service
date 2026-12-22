@@ -20,8 +20,10 @@ public sealed record SearchPeaksRequest
 
     public int? MaxAltitude { get; init; }
 
+    public string? Sort { get; init; }
+
     public SearchPeaksQuery ToQuery() => new(
         Q ?? string.Empty,
-        new PeakFilter(Country, Region, MinAltitude, MaxAltitude),
+        new PeakFilter(Country, Region, MinAltitude, MaxAltitude, Sort: PeakSortCodes.Parse(Sort)),
         new PageRequest(Page ?? PageRequest.MinPage, Size ?? PageRequest.DefaultSize));
 }

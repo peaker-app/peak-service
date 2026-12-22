@@ -8,7 +8,8 @@ public sealed record PeakFilter(
     string? Region,
     int? MinAltitudeMeters,
     int? MaxAltitudeMeters,
-    IReadOnlyCollection<Guid>? Ids = null)
+    IReadOnlyCollection<Guid>? Ids = null,
+    PeakSort Sort = PeakSort.Default)
 {
     public const int MaxIds = 100;
 
@@ -18,6 +19,11 @@ public sealed record PeakFilter(
 
     public Result Validate()
     {
+        if (Sort is PeakSort.Unrecognized)
+        {
+            return Result.Failure(PeakErrors.SortInvalid);
+        }
+
         if (Ids is { Count: > MaxIds })
         {
             return Result.Failure(PeakErrors.TooManyIds(MaxIds));

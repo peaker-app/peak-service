@@ -20,7 +20,9 @@ public sealed record ListPeaksRequest
 
     public IReadOnlyList<Guid>? Ids { get; init; }
 
+    public string? Sort { get; init; }
+
     public ListPeaksQuery ToQuery() => new(
-        new PeakFilter(Country, Region, MinAltitude, MaxAltitude, Ids),
+        new PeakFilter(Country, Region, MinAltitude, MaxAltitude, Ids, PeakSortCodes.Parse(Sort)),
         new PageRequest(Page ?? PageRequest.MinPage, Size ?? PageRequest.DefaultSize));
 }
