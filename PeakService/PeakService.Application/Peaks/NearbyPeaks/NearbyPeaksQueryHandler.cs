@@ -19,15 +19,16 @@ internal sealed class NearbyPeaksQueryHandler(IPeakCatalogReader reader)
             return Result.Failure<PagedResult<NearbyPeakResponse>>(page.Error);
         }
 
-        if (query.RadiusMeters is <= 0 or > NearbySearchLimits.MaxRadiusMeters)
+        Result filter = query.Filter.Validate();
+        if (filter.IsFailure)
         {
-            return Result.Failure<PagedResult<NearbyPeakResponse>>(PeakErrors.RadiusOutOfRange);
+            return Result.Failure<PagedResult<NearbyPeakResponse>>(filter.Error);
         }
 
         Result<Coordinates> origin = Coordinates.Create(query.Latitude, query.Longitude);
 
         return origin.IsFailure
             ? Result.Failure<PagedResult<NearbyPeakResponse>>(origin.Error)
-            : await reader.NearbyAsync(origin.Value, query.RadiusMeters, query.Page, cancellationToken);
+            : await reader.NearbyAsync(origin.Value, query.Filter, query.Page, cancellationToken);
     }
 }

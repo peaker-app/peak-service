@@ -53,7 +53,7 @@ internal sealed class PeakCatalogReader(PeakDbContext context) : IPeakCatalogRea
         [PeakSort.ProminenceDesc] = SearchSql("p.prominence_m DESC NULLS LAST, p.altitude_m DESC, p.id ASC")
     };
 
-    private const string NearbySql =
+    private const string NearbySelectSql =
         """
         WITH origin AS (
             SELECT ST_SetSRID(ST_MakePoint(@lon, @lat), 4326)::geography AS g
@@ -73,9 +73,21 @@ internal sealed class PeakCatalogReader(PeakDbContext context) : IPeakCatalogRea
                count(*) OVER() AS "TotalCount"
         FROM peaks p, origin
         WHERE ST_DWithin(p.location, origin.g, @radius)
-        ORDER BY p.location <-> origin.g
-        OFFSET @skip LIMIT @size
+
         """;
+
+    private const string DistanceOrderSql = "p.location <-> origin.g";
+
+    private const string DistanceThenIdSql = DistanceOrderSql + ", p.id ASC";
+
+    private static readonly Dictionary<PeakSort, string> NearbySqlBySort = new()
+    {
+        [PeakSort.Default] = NearbySql(DistanceOrderSql),
+        [PeakSort.AltitudeDesc] = NearbySql("p.altitude_m DESC, " + DistanceThenIdSql),
+        [PeakSort.AltitudeAsc] = NearbySql("p.altitude_m ASC, " + DistanceThenIdSql),
+        [PeakSort.NameDesc] = NearbySql("p.name_sort_group ASC, p.name DESC, " + DistanceThenIdSql),
+        [PeakSort.ProminenceDesc] = NearbySql("p.prominence_m DESC NULLS LAST, p.altitude_m DESC, " + DistanceThenIdSql)
+    };
 
     public async Task<PagedResult<PeakListItemResponse>> ListAsync(
         PeakFilter filter,
@@ -110,12 +122,12 @@ internal sealed class PeakCatalogReader(PeakDbContext context) : IPeakCatalogRea
 
     public async Task<PagedResult<NearbyPeakResponse>> NearbyAsync(
         Coordinates origin,
-        double radiusMeters,
+        NearbyFilter filter,
         PageRequest page,
         CancellationToken cancellationToken)
     {
         List<PeakNearbyRow> rows = await context.Database
-            .SqlQueryRaw<PeakNearbyRow>(NearbySql, NearbyParameters(origin, radiusMeters, page))
+            .SqlQueryRaw<PeakNearbyRow>(NearbySqlBySort[filter.Sort], NearbyParameters(origin, filter.RadiusMeters, page))
             .ToListAsync(cancellationToken);
 
         int total = rows.Count == 0 ? 0 : (int)rows[0].TotalCount;
@@ -125,6 +137,9 @@ internal sealed class PeakCatalogReader(PeakDbContext context) : IPeakCatalogRea
 
     private static string SearchSql(string orderBy) =>
         SearchSelectSql + "ORDER BY " + orderBy + "\nOFFSET @skip LIMIT @size";
+
+    private static string NearbySql(string orderBy) =>
+        NearbySelectSql + "ORDER BY " + orderBy + "\nOFFSET @skip LIMIT @size";
 
     private static IOrderedQueryable<Peak> Order(IQueryable<Peak> query, PeakSort sort) => sort switch
     {

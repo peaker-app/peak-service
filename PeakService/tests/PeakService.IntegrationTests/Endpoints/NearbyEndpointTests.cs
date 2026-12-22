@@ -32,6 +32,34 @@ public sealed class NearbyEndpointTests(PeakServiceApiFactory factory)
     }
 
     [Fact]
+    public async Task Nearby_SortedByAltitude_PutsTheHighestFirstInsteadOfTheClosest()
+    {
+        await factory.ResetAsync();
+        await factory.SeedAsync(
+            TestPeaks.Create("Near Low", 42.64, 0.66, 1500),
+            TestPeaks.Create("Mid High", 42.80, 0.90, 3400),
+            TestPeaks.Create("Far Medium", 43.30, 1.20, 2500));
+
+        HttpResponseMessage response = await factory.CreateClient()
+            .GetAsync("/api/peaks/nearby?lat=42.63&lon=0.65&radius=100000&sort=altitude-desc");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        PagedResponse<NearbyPeakResponse>? body = await response.ReadAsync<PagedResponse<NearbyPeakResponse>>();
+        body!.Items.Select(item => item.Name).Should().Equal("Mid High", "Far Medium", "Near Low");
+    }
+
+    [Fact]
+    public async Task Nearby_WithAnUnknownSort_ReturnsBadRequest()
+    {
+        await factory.ResetAsync();
+
+        HttpResponseMessage response = await factory.CreateClient()
+            .GetAsync("/api/peaks/nearby?lat=42.63&lon=0.65&sort=height");
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
     public async Task Nearby_CarriesTheImageUrl()
     {
         await factory.ResetAsync();
