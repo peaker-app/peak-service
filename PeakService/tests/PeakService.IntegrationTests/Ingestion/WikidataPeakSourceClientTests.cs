@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using FluentAssertions;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using PeakService.Application.Abstractions;
 using PeakService.Domain.Peaks;
@@ -150,6 +151,17 @@ public sealed class WikidataPeakSourceClientTests
           {"item":{"value":"http://www.wikidata.org/entity/Q4115190"},
            "itemLabel":{"value":"Tuca de Mulleres"},
            "coord":{"value":"Point(0.7262 42.6203)"},
+           "modified":{"value":"2026-07-01T10:00:00Z"}}
+        ]}}
+        """;
+
+    private const string PeakAboveEverest =
+        """
+        {"results":{"bindings":[
+          {"item":{"value":"http://www.wikidata.org/entity/Q7263271"},
+           "itemLabel":{"value":"Pyramid Peak"},
+           "elevation":{"value":"9500.0"},
+           "coord":{"value":"Point(-106.95 39.07)"},
            "modified":{"value":"2026-07-01T10:00:00Z"}}
         ]}}
         """;
@@ -595,6 +607,16 @@ public sealed class WikidataPeakSourceClientTests
     }
 
     [Fact]
+    public async Task StreamAsync_ElevationAboveEverest_IsDiscardedAsImplausible()
+    {
+        StubHttpMessageHandler handler = StubHttpMessageHandler.WithBodies(PeakAboveEverest, NoNames);
+
+        List<PeakSourceRecord> records = await RecordsAsync(handler, Settings());
+
+        records.Should().ContainSingle().Which.AltitudeMeters.Should().BeNull();
+    }
+
+    [Fact]
     public async Task StreamAsync_WithTerrain_EstimatesTheAltitudeOfPeaksWithoutElevation()
     {
         StubHttpMessageHandler handler = new(
@@ -741,7 +763,10 @@ public sealed class WikidataPeakSourceClientTests
 
         IOptions<IngestionOptions> options = Options.Create(settings);
         WikidataPeakSourceClient client = new(
-            httpClient, options, new SourceRecordEnricher(new FakeImageAttributionSource(), _terrain, options));
+            httpClient,
+            options,
+            new SourceRecordEnricher(new FakeImageAttributionSource(), _terrain, options),
+            NullLogger<WikidataPeakSourceClient>.Instance);
 
         List<PeakSourcePartition> partitions = [];
 

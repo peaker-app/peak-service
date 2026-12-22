@@ -9,6 +9,8 @@ internal static partial class WikidataSparqlQuery
         """
         PREFIX wd: <http://www.wikidata.org/entity/>
         PREFIX wdt: <http://www.wikidata.org/prop/direct/>
+        PREFIX p: <http://www.wikidata.org/prop/>
+        PREFIX psn: <http://www.wikidata.org/prop/statement/value-normalized/>
         PREFIX wikibase: <http://wikiba.se/ontology#>
         PREFIX bd: <http://www.bigdata.com/rdf#>
         PREFIX schema: <http://schema.org/>
