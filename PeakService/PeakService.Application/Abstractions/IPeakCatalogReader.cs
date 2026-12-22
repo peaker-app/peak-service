@@ -21,7 +21,7 @@ public interface IPeakCatalogReader
 
     Task<PagedResult<NearbyPeakResponse>> NearbyAsync(
         Coordinates origin,
-        double radiusMeters,
+        NearbyFilter filter,
         PageRequest page,
         CancellationToken cancellationToken);
 }

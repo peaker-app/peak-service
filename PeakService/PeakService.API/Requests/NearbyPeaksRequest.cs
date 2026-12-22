@@ -1,6 +1,7 @@
-using PeakService.Domain.Peaks;
 using Common.Application.Pagination;
+using PeakService.Application.Peaks;
 using PeakService.Application.Peaks.NearbyPeaks;
+using PeakService.Domain.Peaks;
 
 namespace PeakService.API.Requests;
 
@@ -16,9 +17,11 @@ public sealed record NearbyPeaksRequest
 
     public int? Size { get; init; }
 
+    public string? Sort { get; init; }
+
     public NearbyPeaksQuery ToQuery() => new(
         Lat ?? double.NaN,
         Lon ?? double.NaN,
-        Radius ?? NearbySearchLimits.DefaultRadiusMeters,
+        new NearbyFilter(Radius ?? NearbySearchLimits.DefaultRadiusMeters, PeakSortCodes.Parse(Sort)),
         new PageRequest(Page ?? PageRequest.MinPage, Size ?? PageRequest.DefaultSize));
 }
