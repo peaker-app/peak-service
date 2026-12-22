@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using PeakService.Application.Abstractions;
 using PeakService.Domain.Peaks;
@@ -8,7 +9,8 @@ namespace PeakService.Infrastructure.ExternalServices;
 internal sealed class WikidataPeakSourceClient(
     HttpClient httpClient,
     IOptions<IngestionOptions> options,
-    SourceRecordEnricher enricher)
+    SourceRecordEnricher enricher,
+    ILogger<WikidataPeakSourceClient> logger)
     : IPeakSourceClient
 {
     private readonly SparqlEndpoint _endpoint = new(httpClient);
@@ -120,7 +122,7 @@ internal sealed class WikidataPeakSourceClient(
         return result;
     }
 
-    private static List<PeakSourceRecord> Deduplicate(
+    private List<PeakSourceRecord> Deduplicate(
         IReadOnlyList<Dictionary<string, SparqlBinding>> bindings,
         SweepState state)
     {
@@ -138,11 +140,24 @@ internal sealed class WikidataPeakSourceClient(
                 && !state.AlreadySeen(record.WikidataId)
                 && batch.Add(record.WikidataId))
             {
+                WarnIfImplausible(binding, record.WikidataId);
                 records.Add(record);
             }
         }
 
         return records;
+    }
+
+    private void WarnIfImplausible(Dictionary<string, SparqlBinding> binding, string wikidataId)
+    {
+        if (SparqlBindingReader.ReadImplausibleAltitude(binding) is { } meters)
+        {
+            logger.LogWarning(
+                "Discarded the elevation of {WikidataId}: {Meters} m is above {Maximum} m; it will be estimated from terrain",
+                wikidataId,
+                meters,
+                PeakAltitude.MaxPlausibleMeters);
+        }
     }
 
     private async Task<SliceResult> EnrichAsync(

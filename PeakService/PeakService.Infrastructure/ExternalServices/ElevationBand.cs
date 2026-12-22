@@ -4,7 +4,9 @@ namespace PeakService.Infrastructure.ExternalServices;
 
 internal sealed record ElevationBand(double? From, double? To) : ICatalogSlice
 {
-    private const string ElevationPattern = "?item wdt:P2044 ?elevation .";
+    private const string ElevationPattern =
+        "?item p:P2044 ?elevationStatement .\n" +
+        "  ?elevationStatement a wikibase:BestRank ; psn:P2044/wikibase:quantityAmount ?elevation .";
 
     public static ElevationBand Unbounded { get; } = new(From: null, To: null);
 
