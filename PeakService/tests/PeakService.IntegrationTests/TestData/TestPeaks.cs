@@ -13,13 +13,14 @@ internal static class TestPeaks
         string? region = "Huesca",
         Guid? rangeId = null,
         IReadOnlyList<PeakNameDraft>? alternativeNames = null,
-        string? imageUrl = null) =>
+        string? imageUrl = null,
+        int? prominenceMeters = null) =>
         Peak.Create(new PeakDraft(
             new PeakSourceData(
                 NewWikidataId(),
                 name,
                 PeakAltitude.FromWikidata(altitudeMeters),
-                ProminenceMeters: null,
+                prominenceMeters,
                 Coordinates.Create(latitude, longitude).Value,
                 countryCode,
                 region,

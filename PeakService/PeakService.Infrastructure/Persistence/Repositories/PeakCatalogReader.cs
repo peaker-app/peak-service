@@ -14,7 +14,7 @@ namespace PeakService.Infrastructure.Persistence.Repositories;
 
 internal sealed class PeakCatalogReader(PeakDbContext context) : IPeakCatalogReader
 {
-    private const string SearchSql =
+    private const string SearchSelectSql =
         """
         SELECT p.id AS "Id",
                p.name AS "Name",
@@ -39,9 +39,19 @@ internal sealed class PeakCatalogReader(PeakDbContext context) : IPeakCatalogRea
           AND (@region IS NULL OR p.region ILIKE @region)
           AND (@min_alt IS NULL OR p.altitude_m >= @min_alt)
           AND (@max_alt IS NULL OR p.altitude_m <= @max_alt)
-        ORDER BY ts_rank(p.search_vector, q.query) DESC, p.name_sort_group ASC, p.name ASC, p.id ASC
-        OFFSET @skip LIMIT @size
+
         """;
+
+    private const string NameOrderSql = "p.name_sort_group ASC, p.name ASC, p.id ASC";
+
+    private static readonly Dictionary<PeakSort, string> SearchSqlBySort = new()
+    {
+        [PeakSort.Default] = SearchSql("ts_rank(p.search_vector, q.query) DESC, " + NameOrderSql),
+        [PeakSort.AltitudeDesc] = SearchSql("p.altitude_m DESC, " + NameOrderSql),
+        [PeakSort.AltitudeAsc] = SearchSql("p.altitude_m ASC, " + NameOrderSql),
+        [PeakSort.NameDesc] = SearchSql("p.name_sort_group ASC, p.name DESC, p.id ASC"),
+        [PeakSort.ProminenceDesc] = SearchSql("p.prominence_m DESC NULLS LAST, p.altitude_m DESC, p.id ASC")
+    };
 
     private const string NearbySql =
         """
@@ -75,10 +85,7 @@ internal sealed class PeakCatalogReader(PeakDbContext context) : IPeakCatalogRea
         IQueryable<Peak> query = ApplyFilter(context.Peaks.AsNoTracking(), filter);
 
         int total = await query.CountAsync(cancellationToken);
-        List<Peak> peaks = await query
-            .OrderBy(peak => EF.Property<short>(peak, PeakConfiguration.NameSortGroupProperty))
-            .ThenBy(peak => peak.Name)
-            .ThenBy(peak => peak.Id)
+        List<Peak> peaks = await Order(query, filter.Sort)
             .Skip(page.Skip)
             .Take(page.Size)
             .ToListAsync(cancellationToken);
@@ -93,7 +100,7 @@ internal sealed class PeakCatalogReader(PeakDbContext context) : IPeakCatalogRea
         CancellationToken cancellationToken)
     {
         List<PeakSearchRow> rows = await context.Database
-            .SqlQueryRaw<PeakSearchRow>(SearchSql, SearchParameters(query, filter, page))
+            .SqlQueryRaw<PeakSearchRow>(SearchSqlBySort[filter.Sort], SearchParameters(query, filter, page))
             .ToListAsync(cancellationToken);
 
         int total = rows.Count == 0 ? 0 : (int)rows[0].TotalCount;
@@ -115,6 +122,33 @@ internal sealed class PeakCatalogReader(PeakDbContext context) : IPeakCatalogRea
 
         return new PagedResult<NearbyPeakResponse>([.. rows.Select(ToNearby)], page.Page, page.Size, total);
     }
+
+    private static string SearchSql(string orderBy) =>
+        SearchSelectSql + "ORDER BY " + orderBy + "\nOFFSET @skip LIMIT @size";
+
+    private static IOrderedQueryable<Peak> Order(IQueryable<Peak> query, PeakSort sort) => sort switch
+    {
+        PeakSort.AltitudeDesc => ThenByName(query.OrderByDescending(peak => peak.AltitudeMeters)),
+        PeakSort.AltitudeAsc => ThenByName(query.OrderBy(peak => peak.AltitudeMeters)),
+        PeakSort.NameDesc => query
+            .OrderBy(peak => EF.Property<short>(peak, PeakConfiguration.NameSortGroupProperty))
+            .ThenByDescending(peak => peak.Name)
+            .ThenBy(peak => peak.Id),
+        PeakSort.ProminenceDesc => query
+            .OrderBy(peak => peak.ProminenceMeters == null)
+            .ThenByDescending(peak => peak.ProminenceMeters)
+            .ThenByDescending(peak => peak.AltitudeMeters)
+            .ThenBy(peak => peak.Id),
+        _ => query
+            .OrderBy(peak => EF.Property<short>(peak, PeakConfiguration.NameSortGroupProperty))
+            .ThenBy(peak => peak.Name)
+            .ThenBy(peak => peak.Id)
+    };
+
+    private static IOrderedQueryable<Peak> ThenByName(IOrderedQueryable<Peak> ordered) => ordered
+        .ThenBy(peak => EF.Property<short>(peak, PeakConfiguration.NameSortGroupProperty))
+        .ThenBy(peak => peak.Name)
+        .ThenBy(peak => peak.Id);
 
     private static IQueryable<Peak> ApplyFilter(IQueryable<Peak> query, PeakFilter filter)
     {
