@@ -65,6 +65,36 @@ public sealed class PeakIngestionTests(PeakServiceApiFactory factory)
     }
 
     [Fact]
+    public async Task Ingestion_FullPassWithNormalizedElevation_FixesAPeakStoredInFeet()
+    {
+        await factory.ResetAsync();
+        factory.PeakSource.Returns(SourceRecords.Valid("Q7263271", "Pyramid Peak", 14025, 39.0717, -106.9503));
+        await RunAsync();
+
+        factory.PeakSource.Returns(SourceRecords.Valid("Q7263271", "Pyramid Peak", 4275, 39.0717, -106.9503));
+        PeakIngestionRunResponse second = await RunAsync(IngestionMode.Full);
+
+        second.PeaksUpdated.Should().Be(1);
+        Peak peak = await factory.QueryAsync(context => context.Peaks.SingleAsync());
+        peak.Altitude.Should().Be(PeakAltitude.FromWikidata(4275));
+    }
+
+    [Fact]
+    public async Task Ingestion_ImplausibleStoredAltitude_IsReplacedByTheTerrainEstimate()
+    {
+        await factory.ResetAsync();
+        factory.PeakSource.Returns(SourceRecords.Valid("Q4115190", "Tuca de Mulleres", 9850, 42.6203, 0.7262));
+        await RunAsync();
+
+        factory.PeakSource.Returns(EstimatedMulleres(3010));
+        PeakIngestionRunResponse second = await RunAsync(IngestionMode.Full);
+
+        second.PeaksUpdated.Should().Be(1);
+        Peak peak = await factory.QueryAsync(context => context.Peaks.SingleAsync());
+        peak.Altitude.Should().Be(PeakAltitude.FromTerrain(3010));
+    }
+
+    [Fact]
     public async Task Ingestion_WithTerrainAltitude_StoresItAsEstimated()
     {
         await factory.ResetAsync();

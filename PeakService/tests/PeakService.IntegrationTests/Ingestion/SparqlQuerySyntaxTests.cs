@@ -33,7 +33,16 @@ public sealed class SparqlQuerySyntaxTests
         string query = WikidataSparqlQuery.BuildCatalog(Options(), PeakSourceCursor.Full, new QidSuffixSlice(suffix));
 
         Parsing(query).Should().NotThrow();
-        query.Should().Contain("FILTER NOT EXISTS { ?item wdt:P2044 [] }");
+        query.Should().Contain("FILTER NOT EXISTS { ?item p:P2044/psn:P2044 [] }");
+    }
+
+    [Fact]
+    public void BuildCatalog_ForAnElevationBand_ReadsTheBestRankedValueNormalizedToMetres()
+    {
+        string query = WikidataSparqlQuery.BuildCatalog(Options(), PeakSourceCursor.Full, new ElevationBand(3000d, 3125d));
+
+        query.Should().Contain("?elevationStatement a wikibase:BestRank ; psn:P2044/wikibase:quantityAmount ?elevation .");
+        query.Should().NotContain("wdt:P2044");
     }
 
     [Fact]

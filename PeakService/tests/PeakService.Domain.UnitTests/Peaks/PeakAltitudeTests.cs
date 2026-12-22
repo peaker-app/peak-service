@@ -60,6 +60,37 @@ public sealed class PeakAltitudeTests
         peak.Altitude.Should().Be(Documented);
     }
 
+    [Theory]
+    [InlineData(8849, true)]
+    [InlineData(8850, false)]
+    [InlineData(14025, false)]
+    public void IsPlausible_IsCappedAtTheHeightOfEverest(int meters, bool expected)
+    {
+        PeakAltitude.FromWikidata(meters).IsPlausible.Should().Be(expected);
+    }
+
+    [Fact]
+    public void UpdateFromSource_WithTerrainAltitude_ReplacesAnImplausibleDocumentedOne()
+    {
+        Peak peak = Peak.Create(Draft(PeakAltitude.FromWikidata(14025))).Value;
+
+        Result<PeakUpdateOutcome> result = peak.UpdateFromSource(Source(Estimated), []);
+
+        result.Value.Should().Be(PeakUpdateOutcome.Updated);
+        peak.Altitude.Should().Be(Estimated);
+    }
+
+    [Fact]
+    public void UpdateFromSource_WithTheNormalizedValue_FixesAnAltitudeStoredInFeet()
+    {
+        Peak peak = Peak.Create(Draft(PeakAltitude.FromWikidata(14025))).Value;
+
+        Result<PeakUpdateOutcome> result = peak.UpdateFromSource(Source(PeakAltitude.FromWikidata(4275)), []);
+
+        result.Value.Should().Be(PeakUpdateOutcome.Updated);
+        peak.AltitudeMeters.Should().Be(4275);
+    }
+
     [Fact]
     public void UpdateFromSource_WithTheSameEstimate_ReturnsUnchanged()
     {

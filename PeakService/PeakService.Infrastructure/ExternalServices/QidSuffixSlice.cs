@@ -5,7 +5,7 @@ namespace PeakService.Infrastructure.ExternalServices;
 internal sealed record QidSuffixSlice(string Suffix) : ICatalogSlice
 {
     private const string ExactMarker = "Q";
-    private const string WithoutElevationFilter = "FILTER NOT EXISTS { ?item wdt:P2044 [] }";
+    private const string WithoutElevationFilter = "FILTER NOT EXISTS { ?item p:P2044/psn:P2044 [] }";
 
     public static QidSuffixSlice All { get; } = new(string.Empty);
 
